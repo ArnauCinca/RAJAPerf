@@ -68,6 +68,29 @@ void DEL_DOT_VEC_2D::runOpenMPTargetVariant(VariantID vid)
     }
     stopTimer();
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("DEL_DOT_VEC_2D_1");
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(x1,x2,x3,x4, y1,y2,y3,y4, fx1,fx2,fx3,fx4, fy1,fy2,fy3,fy4, div, real_zones) device( did )
+      {
+        Index_type ii = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (ii < iend) {
+          DEL_DOT_VEC_2D_BODY_INDEX;
+          DEL_DOT_VEC_2D_BODY;
+        }
+      }
+      RP_CALI_SUBKERNEL_END("DEL_DOT_VEC_2D_1");
+
+    }
+    stopTimer();
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
@@ -117,7 +140,7 @@ void DEL_DOT_VEC_2D::runOpenMPTargetVariant(VariantID vid)
   }
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(DEL_DOT_VEC_2D, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(DEL_DOT_VEC_2D, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace apps
 } // end namespace rajaperf

@@ -247,6 +247,7 @@ enum VariantID {
   RAJA_OpenMP,
 
   Base_OpenMPTarget,             // Experimental multidimensional teams/threads.
+  Base_OpenMPTarget_Bare,        // Explicit ompx_bare GPU kernels.
   Base_OpenMPTarget_ParallelFor, // Classic teams distribute parallel for.
   RAJA_OpenMPTarget,
 

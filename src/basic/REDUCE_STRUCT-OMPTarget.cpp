@@ -93,6 +93,53 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
       break;
     }
 
+    case Base_OpenMPTarget_Bare : {
+
+      Real_ptr xa = x;
+      Real_ptr ya = y;
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("REDUCE_STRUCT_1");
+        Real_type xsum = m_init_sum; Real_type ysum = m_init_sum;
+        Real_type xmin = m_init_min; Real_type ymin = m_init_min;
+        Real_type xmax = m_init_max; Real_type ymax = m_init_max;
+        const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+        #pragma omp target teams ompx_bare num_teams(grid_size) \
+                thread_limit(threads_per_team) \
+                is_device_ptr(xa, ya) device( did ) map(tofrom:xsum, xmin, xmax, ysum, ymin, ymax)
+        {
+          Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+          if (i < iend) {
+            RAJAPERF_ATOMIC_ADD_OMP(xsum, xa[i]);
+            #pragma omp atomic compare
+            if (xa[i] < xmin) { xmin = xa[i]; }
+            #pragma omp atomic compare
+            if (xa[i] > xmax) { xmax = xa[i]; }
+            RAJAPERF_ATOMIC_ADD_OMP(ysum, ya[i]);
+            #pragma omp atomic compare
+            if (ya[i] < ymin) { ymin = ya[i]; }
+            #pragma omp atomic compare
+            if (ya[i] > ymax) { ymax = ya[i]; }
+          }
+        }
+
+        points.SetCenter(xsum/points.N, ysum/points.N);
+        points.SetXMin(xmin);
+        points.SetXMax(xmax);
+        points.SetYMin(ymin);
+        points.SetYMax(ymax);
+        m_points = points;
+        RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
+
+      }
+      stopTimer();
+
+      break;
+    }
+
     case Base_OpenMPTarget_ParallelFor : {
 
       Real_ptr xa = x;
@@ -198,7 +245,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(REDUCE_STRUCT, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(REDUCE_STRUCT, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace basic
 } // end namespace rajaperf

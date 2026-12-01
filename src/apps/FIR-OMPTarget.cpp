@@ -78,6 +78,35 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
 
     FIR_DATA_TEARDOWN_OMP_TARGET;
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    FIR_COEFF;
+
+    FIR_DATA_SETUP_OMP_TARGET;
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("FIR_1");
+
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(in, out, coeff) device( did )
+      {
+        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < iend) {
+          FIR_BODY;
+        }
+      }
+      RP_CALI_SUBKERNEL_END("FIR_1");
+
+    }
+    stopTimer();
+
+    FIR_DATA_TEARDOWN_OMP_TARGET;
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     FIR_COEFF;
@@ -132,7 +161,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
   }
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(FIR, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(FIR, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace apps
 } // end namespace rajaperf

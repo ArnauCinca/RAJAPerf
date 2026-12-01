@@ -21,6 +21,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include <omp.h>
+#include <ompx.h>
 
 
 namespace rajaperf

@@ -88,6 +88,55 @@ void POLYBENCH_ADI::runOpenMPTargetVariant(VariantID vid)
     } // run_reps
     stopTimer();
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ADI_1");
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(n-2, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(P,Q,U,V) device( did )
+      {
+        Index_type i = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < n-1) {
+          POLYBENCH_ADI_BODY2;
+          for (Index_type j = 1; j < n-1; ++j) {
+            POLYBENCH_ADI_BODY3;
+          }
+          POLYBENCH_ADI_BODY4;
+          for (Index_type k = n-2; k >= 1; --k) {
+            POLYBENCH_ADI_BODY5;
+          }
+        }
+      }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_ADI_1");
+
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_ADI_2");
+      const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(n-2, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size2) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(P,Q,U,V) device( did )
+      {
+        Index_type i = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < n-1) {
+          POLYBENCH_ADI_BODY6;
+          for (Index_type j = 1; j < n-1; ++j) {
+            POLYBENCH_ADI_BODY7;
+          }
+          POLYBENCH_ADI_BODY8;
+          for (Index_type k = n-2; k >= 1; --k) {
+            POLYBENCH_ADI_BODY9;
+          }
+        }
+      }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_ADI_2");
+
+    } // run_reps
+    stopTimer();
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(n - 2, threads_per_team);
@@ -205,7 +254,7 @@ void POLYBENCH_ADI::runOpenMPTargetVariant(VariantID vid)
   }
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_ADI, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_ADI, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace polybench
 } // end namespace rajaperf

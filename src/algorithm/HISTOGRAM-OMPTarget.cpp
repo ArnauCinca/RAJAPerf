@@ -69,6 +69,35 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
 
     HISTOGRAM_TEARDOWN_COUNTS;
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    HISTOGRAM_SETUP_COUNTS;
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("HISTOGRAM_1");
+      initOpenMPDeviceData(counts, counts_init, num_bins);
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(counts, bins)
+      {
+        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < iend) {
+          HISTOGRAM_BODY(RAJAPERF_ATOMIC_ADD_OMP);
+        }
+      }
+
+      getOpenMPDeviceData(counts_final, counts, num_bins);
+      RP_CALI_SUBKERNEL_END("HISTOGRAM_1");
+
+    }
+    stopTimer();
+
+    HISTOGRAM_TEARDOWN_COUNTS;
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     HISTOGRAM_SETUP_COUNTS;
@@ -104,7 +133,7 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
 
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(HISTOGRAM, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(HISTOGRAM, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor)
 
 } // end namespace algorithm
 } // end namespace rajaperf

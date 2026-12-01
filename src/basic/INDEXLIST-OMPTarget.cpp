@@ -41,7 +41,8 @@ void INDEXLIST::runOpenMPTargetVariant(VariantID vid)
 
   switch ( vid ) {
 
-    // Both variants require a worksharing loop for OpenMP scan.
+    // OpenMP scan requires a worksharing loop, including for the bare variant.
+    case Base_OpenMPTarget_Bare :
     case Base_OpenMPTarget_ParallelFor :
     case Base_OpenMPTarget : {
 
@@ -93,7 +94,7 @@ void INDEXLIST::runOpenMPTargetVariant(VariantID vid)
 
 #if defined(RAJA_ENABLE_OPENMP) && defined(RUN_OPENMP) \
  && _OPENMP >= 201811 && defined(RAJA_PERFSUITE_ENABLE_OPENMP5_SCAN)
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(INDEXLIST, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(INDEXLIST, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor)
 #else
 void INDEXLIST::defineOpenMPTargetVariantTunings() {}
 #endif

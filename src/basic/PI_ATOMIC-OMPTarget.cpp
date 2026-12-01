@@ -66,6 +66,32 @@ void PI_ATOMIC::runOpenMPTargetVariant(VariantID vid)
     }
     stopTimer();
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("PI_ATOMIC_1");
+      initOpenMPDeviceData(pi, &m_pi_init, 1);
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(pi)
+      {
+        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < iend) {
+          PI_ATOMIC_BODY(RAJAPERF_ATOMIC_ADD_OMP);
+        }
+      }
+
+      getOpenMPDeviceData(&m_pi_final, pi, 1);
+      m_pi_final *= 4.0;
+      RP_CALI_SUBKERNEL_END("PI_ATOMIC_1");
+
+    }
+    stopTimer();
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
@@ -121,7 +147,7 @@ void PI_ATOMIC::runOpenMPTargetVariant(VariantID vid)
 
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(PI_ATOMIC, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(PI_ATOMIC, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace basic
 } // end namespace rajaperf

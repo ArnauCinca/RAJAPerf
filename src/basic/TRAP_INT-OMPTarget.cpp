@@ -69,6 +69,37 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
 
     #pragma omp target exit data map(delete: x0,xp,y,yp,h)
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    #pragma omp target enter data map(to:x0,xp,y,yp,h)
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("TRAP_INT_1");
+      Real_type sumx = m_sumx_init;
+
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              map(tofrom: sumx)
+      {
+        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < iend) {
+          Real_type x = x0 + i*h;
+          RAJAPERF_ATOMIC_ADD_OMP(sumx, trap_int_func(x, y, xp, yp));
+        }
+      }
+
+      m_sumx += sumx * h;
+      RP_CALI_SUBKERNEL_END("TRAP_INT_1");
+
+    }
+    stopTimer();
+
+    #pragma omp target exit data map(delete: x0,xp,y,yp,h)
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     #pragma omp target enter data map(to:x0,xp,y,yp,h)
@@ -129,7 +160,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
   }
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(TRAP_INT, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(TRAP_INT, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace basic
 } // end namespace rajaperf

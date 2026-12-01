@@ -64,6 +64,39 @@ void POLYBENCH_FLOYD_WARSHALL::runOpenMPTargetVariant(VariantID vid)
     }
     stopTimer();
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      for (Index_type k = 0; k < N; ++k) {
+
+        RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FLOYD_WARSHALL_k");
+        const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(N, threads_per_team_x);
+        const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(N, threads_per_team_y);
+        #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y) \
+                thread_limit(threads_per_team_x * threads_per_team_y) \
+                is_device_ptr(pout,pin) device( did )
+        {
+          // Decode the flattened launch using the Base variant's tile shape.
+          const Index_type block_x = ompx_block_id_x() % grid_size_x;
+          const Index_type block_y = ompx_block_id_x() / grid_size_x;
+          const Index_type thread_x = ompx_thread_id_x() % threads_per_team_x;
+          const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
+          Index_type j = block_x * threads_per_team_x + thread_x;
+          Index_type i = block_y * threads_per_team_y + thread_y;
+          if (j < N && i < N) {
+            POLYBENCH_FLOYD_WARSHALL_BODY;
+          }
+        }
+        RP_CALI_SUBKERNEL_END("POLYBENCH_FLOYD_WARSHALL_k");
+
+      }
+
+    }
+    stopTimer();
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(N) * N, threads_per_team);
@@ -130,7 +163,7 @@ void POLYBENCH_FLOYD_WARSHALL::runOpenMPTargetVariant(VariantID vid)
 
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_FLOYD_WARSHALL, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_FLOYD_WARSHALL, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace polybench
 } // end namespace rajaperf

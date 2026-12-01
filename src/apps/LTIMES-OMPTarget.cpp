@@ -70,6 +70,44 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
     }
     stopTimer();
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
+      const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(*num_m, threads_per_team_x);
+      const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(*num_g, threads_per_team_y);
+      const size_t grid_size_z = RAJA_DIVIDE_CEILING_INT(*num_z, threads_per_team_z);
+      #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y * grid_size_z) \
+              thread_limit(threads_per_team_x * threads_per_team_y * threads_per_team_z) \
+              firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did )
+      {
+        // Decode the flattened launch using the Base variant's tile shape.
+        const Index_type block_x = ompx_block_id_x() % grid_size_x;
+        const Index_type block_y = (ompx_block_id_x() / grid_size_x) % grid_size_y;
+        const Index_type block_z = ompx_block_id_x() / (grid_size_x * grid_size_y);
+        const Index_type thread_x = ompx_thread_id_x() % threads_per_team_x;
+        const Index_type thread_y = (ompx_thread_id_x() / threads_per_team_x) % threads_per_team_y;
+        const Index_type thread_z = ompx_thread_id_x() / (threads_per_team_x * threads_per_team_y);
+        RAJA::Index_type im = block_x * threads_per_team_x + thread_x;
+        RAJA::Index_type ig = block_y * threads_per_team_y + thread_y;
+        RAJA::Index_type iz = block_z * threads_per_team_z + thread_z;
+        if (im < *num_m && ig < *num_g && iz < *num_z) {
+          IZ z(iz);
+          IG g(ig);
+          IM m(im);
+          for (ID d(0); d < num_d; ++d ) {
+            LTIMES_BODY;
+          }
+        }
+      }
+      RP_CALI_SUBKERNEL_END("LTIMES_1");
+
+    }
+    stopTimer();
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size =
@@ -140,7 +178,7 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
 void LTIMES::defineOpenMPTargetVariantTunings()
 {
 
-  for (VariantID vid : {Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget}) {
+  for (VariantID vid : {Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget}) {
 
     if (vid == RAJA_OpenMPTarget) {
 

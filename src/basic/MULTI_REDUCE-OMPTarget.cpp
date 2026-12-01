@@ -70,6 +70,35 @@ void MULTI_REDUCE::runOpenMPTargetVariant(VariantID vid)
 
     MULTI_REDUCE_TEARDOWN_VALUES;
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    MULTI_REDUCE_SETUP_VALUES;
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("MULTI_REDUCE_1");
+      initOpenMPDeviceData(values, values_init, num_bins);
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(values, bins, data)
+      {
+        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < iend) {
+          MULTI_REDUCE_BODY(RAJAPERF_ATOMIC_ADD_OMP);
+        }
+      }
+
+      getOpenMPDeviceData(values_final, values, num_bins);
+      RP_CALI_SUBKERNEL_END("MULTI_REDUCE_1");
+
+    }
+    stopTimer();
+
+    MULTI_REDUCE_TEARDOWN_VALUES;
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     MULTI_REDUCE_SETUP_VALUES;
@@ -105,7 +134,7 @@ void MULTI_REDUCE::runOpenMPTargetVariant(VariantID vid)
 
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(MULTI_REDUCE, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(MULTI_REDUCE, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor)
 
 } // end namespace basic
 } // end namespace rajaperf

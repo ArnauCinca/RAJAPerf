@@ -108,6 +108,87 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
     }
     stopTimer();
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_1");
+      const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_x);
+      const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_y);
+      #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y) \
+              thread_limit(threads_per_team_x * threads_per_team_y) \
+              is_device_ptr(A,B,E) device( did )
+      {
+        // Decode the flattened launch using the Base variant's tile shape.
+        const Index_type block_x = ompx_block_id_x() % grid_size_x;
+        const Index_type block_y = ompx_block_id_x() / grid_size_x;
+        const Index_type thread_x = ompx_thread_id_x() % threads_per_team_x;
+        const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
+        Index_type j = block_x * threads_per_team_x + thread_x;
+        Index_type i = block_y * threads_per_team_y + thread_y;
+        if (j < nj && i < ni) {
+          POLYBENCH_3MM_BODY1;
+          for(Index_type k = 0; k < nk; k++) {
+            POLYBENCH_3MM_BODY2;
+          }
+          POLYBENCH_3MM_BODY3;
+        }
+      }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_1");
+
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_2");
+      const size_t grid_size2_x = RAJA_DIVIDE_CEILING_INT(nl, threads_per_team_x);
+      const size_t grid_size2_y = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_y);
+      #pragma omp target teams ompx_bare num_teams(grid_size2_x * grid_size2_y) \
+              thread_limit(threads_per_team_x * threads_per_team_y) \
+              is_device_ptr(C,D,F) device( did )
+      {
+        // Decode the flattened launch using the Base variant's tile shape.
+        const Index_type block_x = ompx_block_id_x() % grid_size2_x;
+        const Index_type block_y = ompx_block_id_x() / grid_size2_x;
+        const Index_type thread_x = ompx_thread_id_x() % threads_per_team_x;
+        const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
+        Index_type l = block_x * threads_per_team_x + thread_x;
+        Index_type j = block_y * threads_per_team_y + thread_y;
+        if (l < nl && j < nj) {
+          POLYBENCH_3MM_BODY4;
+          for(Index_type m = 0; m < nm; m++) {
+            POLYBENCH_3MM_BODY5;
+          }
+          POLYBENCH_3MM_BODY6;
+        }
+      }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_2");
+
+      RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_3");
+      const size_t grid_size3_x = RAJA_DIVIDE_CEILING_INT(nl, threads_per_team_x);
+      const size_t grid_size3_y = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_y);
+      #pragma omp target teams ompx_bare num_teams(grid_size3_x * grid_size3_y) \
+              thread_limit(threads_per_team_x * threads_per_team_y) \
+              is_device_ptr(E,F,G) device( did )
+      {
+        // Decode the flattened launch using the Base variant's tile shape.
+        const Index_type block_x = ompx_block_id_x() % grid_size3_x;
+        const Index_type block_y = ompx_block_id_x() / grid_size3_x;
+        const Index_type thread_x = ompx_thread_id_x() % threads_per_team_x;
+        const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
+        Index_type l = block_x * threads_per_team_x + thread_x;
+        Index_type i = block_y * threads_per_team_y + thread_y;
+        if (l < nl && i < ni) {
+          POLYBENCH_3MM_BODY7;
+          for(Index_type j = 0; j < nj; j++) {
+            POLYBENCH_3MM_BODY8;
+          }
+          POLYBENCH_3MM_BODY9;
+        }
+      }
+      RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_3");
+
+    }
+    stopTimer();
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(ni) * nj, threads_per_team);
@@ -265,7 +346,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
   }
 }
 
-RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_3MM, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
+RAJAPERF_DEFAULT_TUNING_DEFINE_BOILERPLATE(POLYBENCH_3MM, OpenMPTarget, Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget)
 
 } // end namespace polybench
 } // end namespace rajaperf

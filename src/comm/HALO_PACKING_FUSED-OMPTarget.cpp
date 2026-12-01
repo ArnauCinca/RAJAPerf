@@ -185,6 +185,123 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
 
     HALO_PACKING_FUSED_MANUAL_FUSER_TEARDOWN_OMP_TARGET;
 
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    HALO_PACKING_FUSED_MANUAL_FUSER_SETUP_OMP_TARGET;
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      Index_type pack_index = 0;
+      Index_type pack_len_sum = 0;
+
+      for (Index_type l = 0; l < num_neighbors; ++l) {
+        Real_ptr buffer = pack_buffers[l];
+        Int_ptr list = pack_index_lists[l];
+        Index_type len = pack_index_list_lengths[l];
+        for (Index_type v = 0; v < num_vars; ++v) {
+          Real_ptr var = vars[v];
+          h_pack_buffer_ptrs[pack_index] = buffer;
+          h_pack_list_ptrs[pack_index] = list;
+          h_pack_var_ptrs[pack_index] = var;
+          h_pack_len_ptrs[pack_index] = len;
+          pack_len_sum += len;
+          pack_index += 1;
+          buffer += len;
+        }
+      }
+      HALO_PACKING_FUSED_MANUAL_FUSER_COPY_PACK_OMP_TARGET;
+      Index_type pack_len_ave = (pack_len_sum + pack_index-1) / pack_index;
+      RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_FUSED_pack");
+
+      const size_t pack_grid_size = RAJA_DIVIDE_CEILING_INT(pack_len_ave, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(pack_grid_size * pack_index) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did )
+      {
+        // Decode the flattened launch using the Base variant's tile shape.
+        const Index_type block_x = ompx_block_id_x() % pack_grid_size;
+        const Index_type block_y = ompx_block_id_x() / pack_grid_size;
+        Index_type j = block_y;
+        Index_type ii = block_x * ompx_block_dim_x() + ompx_thread_id_x();
+        if (j < pack_index) {
+          Real_ptr   buffer = pack_buffer_ptrs[j];
+          Int_ptr    list   = pack_list_ptrs[j];
+          Real_ptr   var    = pack_var_ptrs[j];
+          Index_type len    = pack_len_ptrs[j];
+
+          for (Index_type i = ii; i < len; i += ompx_block_dim_x() * pack_grid_size) {
+            HALO_PACK_BODY;
+          }
+        }
+      }
+      RP_CALI_SUBKERNEL_END("HALO_PACKING_FUSED_pack");
+      if (separate_buffers) {
+        for (Index_type l = 0; l < num_neighbors; ++l) {
+          Index_type len = pack_index_list_lengths[l];
+          omp_target_memcpy(send_buffers[l], pack_buffers[l],
+                            len*num_vars*sizeof(Real_type),
+                            0, 0, did, hid);
+        }
+      }
+
+      Index_type unpack_index = 0;
+      Index_type unpack_len_sum = 0;
+
+      for (Index_type l = 0; l < num_neighbors; ++l) {
+        Real_ptr buffer = unpack_buffers[l];
+        Int_ptr list = unpack_index_lists[l];
+        Index_type len = unpack_index_list_lengths[l];
+        if (separate_buffers) {
+          omp_target_memcpy(unpack_buffers[l], recv_buffers[l],
+                            len*num_vars*sizeof(Real_type),
+                            0, 0, hid, did);
+        }
+
+        for (Index_type v = 0; v < num_vars; ++v) {
+          Real_ptr var = vars[v];
+          h_unpack_buffer_ptrs[unpack_index] = buffer;
+          h_unpack_list_ptrs[unpack_index] = list;
+          h_unpack_var_ptrs[unpack_index] = var;
+          h_unpack_len_ptrs[unpack_index] = len;
+          unpack_len_sum += len;
+          unpack_index += 1;
+          buffer += len;
+        }
+      }
+      HALO_PACKING_FUSED_MANUAL_FUSER_COPY_UNPACK_OMP_TARGET;
+      Index_type unpack_len_ave = (unpack_len_sum + unpack_index-1) / unpack_index;
+      RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_FUSED_unpack");
+
+      const size_t unpack_grid_size = RAJA_DIVIDE_CEILING_INT(unpack_len_ave, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(unpack_grid_size * unpack_index) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did )
+      {
+        // Decode the flattened launch using the Base variant's tile shape.
+        const Index_type block_x = ompx_block_id_x() % unpack_grid_size;
+        const Index_type block_y = ompx_block_id_x() / unpack_grid_size;
+        Index_type j = block_y;
+        Index_type ii = block_x * ompx_block_dim_x() + ompx_thread_id_x();
+        if (j < unpack_index) {
+          Real_ptr   buffer = unpack_buffer_ptrs[j];
+          Int_ptr    list   = unpack_list_ptrs[j];
+          Real_ptr   var    = unpack_var_ptrs[j];
+          Index_type len    = unpack_len_ptrs[j];
+
+          for (Index_type i = ii; i < len; i += ompx_block_dim_x() * unpack_grid_size) {
+            HALO_UNPACK_BODY;
+          }
+        }
+      }
+      RP_CALI_SUBKERNEL_END("HALO_PACKING_FUSED_unpack");
+
+    }
+    stopTimer();
+
+    HALO_PACKING_FUSED_MANUAL_FUSER_TEARDOWN_OMP_TARGET;
+
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     HALO_PACKING_FUSED_MANUAL_FUSER_SETUP_OMP_TARGET;
@@ -403,9 +520,9 @@ void HALO_PACKING_FUSED::runOpenMPTargetVariantWorkGroup(VariantID vid)
 void HALO_PACKING_FUSED::defineOpenMPTargetVariantTunings()
 {
 
-  for (VariantID vid : {Base_OpenMPTarget, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget}) {
+  for (VariantID vid : {Base_OpenMPTarget, Base_OpenMPTarget_Bare, Base_OpenMPTarget_ParallelFor, RAJA_OpenMPTarget}) {
 
-    if (vid == Base_OpenMPTarget || vid == Base_OpenMPTarget_ParallelFor) {
+    if (vid == Base_OpenMPTarget || vid == Base_OpenMPTarget_Bare || vid == Base_OpenMPTarget_ParallelFor) {
 
       addVariantTuning<&HALO_PACKING_FUSED::runOpenMPTargetVariantDirect>(
           vid, "direct");
