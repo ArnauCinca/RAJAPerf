@@ -38,6 +38,7 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    /* Previous implementation using OpenMP reductions.
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -71,39 +72,152 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
 
     }
     stopTimer();
+    */
 
-  } else if ( vid == Base_OpenMPTarget_Bare ) {
+    Int_ptr vmem;
+    allocData(getReductionDataSpace(vid), vmem, 3);
+    const Int_type vsum_init = m_vsum_init;
+    const Int_type vmin_init = m_vmin_init;
+    const Int_type vmax_init = m_vmax_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("REDUCE3_INT_1");
-      Int_type vsum = m_vsum_init;
-      Int_type vmin = m_vmin_init;
-      Int_type vmax = m_vmax_init;
-      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
-      #pragma omp target teams ompx_bare num_teams(grid_size) \
-              thread_limit(threads_per_team) \
-              is_device_ptr(vec) device( did ) map(tofrom:vsum, vmin, vmax)
+      Int_type ivmem[3] {vsum_init, vmin_init, vmax_init};
+      initOpenMPDeviceData(vmem, ivmem, 3);
+
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              dyn_groupprivate(fallback(abort): 3 * threads_per_team * sizeof(Int_type)) \
+              is_device_ptr(vec, vmem) device( did )
+      #pragma omp parallel
       {
-        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
-        if (i < iend) {
-          RAJAPERF_ATOMIC_ADD_OMP(vsum, vec[i]);
-          #pragma omp atomic compare
-          if (vec[i] < vmin) { vmin = vec[i]; }
-          #pragma omp atomic compare
-          if (vec[i] > vmax) { vmax = vec[i]; }
+        Int_ptr psum =
+            static_cast<Int_ptr>(omp_get_dyn_gprivate_nofb_ptr());
+        const Index_type thread = omp_get_thread_num_dim(0);
+        const Index_type block = omp_get_team_num_dim(0);
+        const Index_type block_size = omp_get_num_threads_dim(0);
+        const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
+
+        // Match reduce3int's three shared arrays and reduction tree.
+        Int_ptr pmin = psum + block_size;
+        Int_ptr pmax = psum + 2 * block_size;
+
+        psum[thread] = vsum_init;
+        pmin[thread] = vmin_init;
+        pmax[thread] = vmax_init;
+
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          psum[thread] += vec[i];
+          pmin[thread] = RAJA_MIN(pmin[thread], vec[i]);
+          pmax[thread] = RAJA_MAX(pmax[thread], vec[i]);
+        }
+        #pragma omp barrier
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+            pmin[thread] = RAJA_MIN(pmin[thread], pmin[thread + offset]);
+            pmax[thread] = RAJA_MAX(pmax[thread], pmax[thread + offset]);
+          }
+          #pragma omp barrier
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(vmem[0], psum[0]);
+          RAJAPERF_ATOMIC_MIN_OMP(vmem[1], pmin[0]);
+          RAJAPERF_ATOMIC_MAX_OMP(vmem[2], pmax[0]);
         }
       }
 
-      m_vsum = vsum;
-      m_vmin = vmin;
-      m_vmax = vmax;
+      Int_type hvmem[3];
+      getOpenMPDeviceData(hvmem, vmem, 3);
+      m_vsum = hvmem[0];
+      m_vmin = hvmem[1];
+      m_vmax = hvmem[2];
       RP_CALI_SUBKERNEL_END("REDUCE3_INT_1");
 
     }
     stopTimer();
+
+    deallocData(getReductionDataSpace(vid), vmem);
+
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    Int_ptr vmem;
+    allocData(getReductionDataSpace(vid), vmem, 3);
+    const Int_type vsum_init = m_vsum_init;
+    const Int_type vmin_init = m_vmin_init;
+    const Int_type vmax_init = m_vmax_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("REDUCE3_INT_1");
+      Int_type ivmem[3] {vsum_init, vmin_init, vmax_init};
+      initOpenMPDeviceData(vmem, ivmem, 3);
+
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              ompx_dyn_cgroup_mem(3 * threads_per_team * sizeof(Int_type)) \
+              is_device_ptr(vec, vmem) device( did )
+      {
+        Int_ptr psum =
+            static_cast<Int_ptr>(llvm_omp_target_dynamic_shared_alloc());
+        const Index_type thread = ompx_thread_id_x();
+        const Index_type block = ompx_block_id_x();
+        const Index_type block_size = ompx_block_dim_x();
+        const Index_type grid_stride = ompx_grid_dim_x() * block_size;
+
+        // Match reduce3int's three shared arrays and reduction tree.
+        Int_ptr pmin = psum + block_size;
+        Int_ptr pmax = psum + 2 * block_size;
+
+        psum[thread] = vsum_init;
+        pmin[thread] = vmin_init;
+        pmax[thread] = vmax_init;
+
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          psum[thread] += vec[i];
+          pmin[thread] = RAJA_MIN(pmin[thread], vec[i]);
+          pmax[thread] = RAJA_MAX(pmax[thread], vec[i]);
+        }
+        ompx_sync_block_acq_rel();
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+            pmin[thread] = RAJA_MIN(pmin[thread], pmin[thread + offset]);
+            pmax[thread] = RAJA_MAX(pmax[thread], pmax[thread + offset]);
+          }
+          ompx_sync_block_acq_rel();
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(vmem[0], psum[0]);
+          RAJAPERF_ATOMIC_MIN_OMP(vmem[1], pmin[0]);
+          RAJAPERF_ATOMIC_MAX_OMP(vmem[2], pmax[0]);
+        }
+      }
+
+      Int_type hvmem[3];
+      getOpenMPDeviceData(hvmem, vmem, 3);
+      m_vsum = hvmem[0];
+      m_vmin = hvmem[1];
+      m_vmax = hvmem[2];
+      RP_CALI_SUBKERNEL_END("REDUCE3_INT_1");
+
+    }
+    stopTimer();
+
+    deallocData(getReductionDataSpace(vid), vmem);
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 

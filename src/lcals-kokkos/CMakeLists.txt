@@ -8,7 +8,7 @@
 ###############################################################################
 
 
-blt_add_library(
+rajaperf_add_library(
   NAME lcals-kokkos
   SOURCES
           DIFF_PREDICT-Kokkos.cpp

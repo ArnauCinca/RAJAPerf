@@ -38,11 +38,19 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    Real_ptr pi;
+    allocData(getReductionDataSpace(vid), pi, 1);
+    const Real_type pi_init = m_pi_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
+      initOpenMPDeviceData(pi, &pi_init, 1);
+
+      /* Previous implementation using OpenMP reductions.
       Real_type pi = m_pi_init;
 
       //#pragma omp target device( did ) map(tofrom:pi)
@@ -61,36 +69,108 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
       }
 
       m_pi = 4.0 * pi;
+      */
+
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
+              is_device_ptr(pi) device( did )
+      #pragma omp parallel
+      {
+        Real_ptr ppi =
+            static_cast<Real_ptr>(omp_get_dyn_gprivate_nofb_ptr());
+        const Index_type thread = omp_get_thread_num_dim(0);
+        const Index_type block = omp_get_team_num_dim(0);
+        const Index_type block_size = omp_get_num_threads_dim(0);
+        const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
+
+        // Match pi_reduce's per-thread accumulation and shared-memory tree.
+        ppi[thread] = pi_init;
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          Real_type x = (Real_type(i) + 0.5) * dx;
+          ppi[thread] += dx / (1.0 + x * x);
+        }
+        #pragma omp barrier
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            ppi[thread] += ppi[thread + offset];
+          }
+          #pragma omp barrier
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(*pi, ppi[0]);
+        }
+      }
+
+      Real_type pi_final;
+      getOpenMPDeviceData(&pi_final, pi, 1);
+      m_pi = pi_final * static_cast<Real_type>(4);
       RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
     }
     stopTimer();
 
+    deallocData(getReductionDataSpace(vid), pi);
+
   } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    Real_ptr pi;
+    allocData(getReductionDataSpace(vid), pi, 1);
+    const Real_type pi_init = m_pi_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
-      Real_type pi = m_pi_init;
-      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      initOpenMPDeviceData(pi, &pi_init, 1);
+
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
-              device( did ) map(tofrom:pi)
+              ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
+              is_device_ptr(pi) device( did )
       {
-        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
-        if (i < iend) {
+        Real_ptr ppi =
+            static_cast<Real_ptr>(llvm_omp_target_dynamic_shared_alloc());
+        const Index_type thread = ompx_thread_id_x();
+        const Index_type block = ompx_block_id_x();
+        const Index_type block_size = ompx_block_dim_x();
+        const Index_type grid_stride = ompx_grid_dim_x() * block_size;
+
+        // Match pi_reduce's per-thread accumulation and shared-memory tree.
+        ppi[thread] = pi_init;
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
           Real_type x = (Real_type(i) + 0.5) * dx;
-          RAJAPERF_ATOMIC_ADD_OMP(pi, dx / (1.0 + x * x));
+          ppi[thread] += dx / (1.0 + x * x);
+        }
+        ompx_sync_block_acq_rel();
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            ppi[thread] += ppi[thread + offset];
+          }
+          ompx_sync_block_acq_rel();
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(*pi, ppi[0]);
         }
       }
 
-      m_pi = 4.0 * pi;
+      Real_type pi_final;
+      getOpenMPDeviceData(&pi_final, pi, 1);
+      m_pi = pi_final * static_cast<Real_type>(4);
       RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
     }
     stopTimer();
+
+    deallocData(getReductionDataSpace(vid), pi);
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 

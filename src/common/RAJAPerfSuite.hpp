@@ -192,6 +192,15 @@ enum KernelID {
 
 };
 
+// Keep kernel IDs stable while making availability known at compile time.
+constexpr bool isKernelEnabled(KernelID kid)
+{
+  switch (kid) {
+#include "rajaperf_kernels.inc"
+    default: return false;
+  }
+}
+
 
 /*!
  *******************************************************************************

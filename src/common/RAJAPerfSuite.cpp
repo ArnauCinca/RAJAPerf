@@ -955,87 +955,108 @@ KernelBase* getKernelObject(KernelID kid,
     // Basic kernels...
     //
     case Basic_ARRAY_OF_PTRS : {
-       kernel = new basic::ARRAY_OF_PTRS(run_params);
+       if constexpr (isKernelEnabled(Basic_ARRAY_OF_PTRS))
+         kernel = new basic::ARRAY_OF_PTRS(run_params);
        break;
     }
     case Basic_COPY8 : {
-       kernel = new basic::COPY8(run_params);
+       if constexpr (isKernelEnabled(Basic_COPY8))
+         kernel = new basic::COPY8(run_params);
        break;
     }
     case Basic_DAXPY : {
-       kernel = new basic::DAXPY(run_params);
+       if constexpr (isKernelEnabled(Basic_DAXPY))
+         kernel = new basic::DAXPY(run_params);
        break;
     }
     case Basic_DAXPY_ATOMIC : {
-       kernel = new basic::DAXPY_ATOMIC(run_params);
+       if constexpr (isKernelEnabled(Basic_DAXPY_ATOMIC))
+         kernel = new basic::DAXPY_ATOMIC(run_params);
        break;
     }
     case Basic_EMPTY : {
-       kernel = new basic::EMPTY(run_params);
+       if constexpr (isKernelEnabled(Basic_EMPTY))
+         kernel = new basic::EMPTY(run_params);
        break;
     }
     case Basic_IF_QUAD : {
-       kernel = new basic::IF_QUAD(run_params);
+       if constexpr (isKernelEnabled(Basic_IF_QUAD))
+         kernel = new basic::IF_QUAD(run_params);
        break;
     }
     case Basic_INDEXLIST : {
-       kernel = new basic::INDEXLIST(run_params);
+       if constexpr (isKernelEnabled(Basic_INDEXLIST))
+         kernel = new basic::INDEXLIST(run_params);
        break;
     }
     case Basic_INDEXLIST_3LOOP : {
-       kernel = new basic::INDEXLIST_3LOOP(run_params);
+       if constexpr (isKernelEnabled(Basic_INDEXLIST_3LOOP))
+         kernel = new basic::INDEXLIST_3LOOP(run_params);
        break;
     }
     case Basic_INIT3 : {
-       kernel = new basic::INIT3(run_params);
+       if constexpr (isKernelEnabled(Basic_INIT3))
+         kernel = new basic::INIT3(run_params);
        break;
     }
     case Basic_INIT_VIEW1D : {
-       kernel = new basic::INIT_VIEW1D(run_params);
+       if constexpr (isKernelEnabled(Basic_INIT_VIEW1D))
+         kernel = new basic::INIT_VIEW1D(run_params);
        break;
     }
     case Basic_INIT_VIEW1D_OFFSET : {
-       kernel = new basic::INIT_VIEW1D_OFFSET(run_params);
+       if constexpr (isKernelEnabled(Basic_INIT_VIEW1D_OFFSET))
+         kernel = new basic::INIT_VIEW1D_OFFSET(run_params);
        break;
     }
     case Basic_MAT_MAT : {
-       kernel = new basic::MAT_MAT(run_params);
+       if constexpr (isKernelEnabled(Basic_MAT_MAT))
+         kernel = new basic::MAT_MAT(run_params);
        break;
     }
     case Basic_MAT_MAT_SHARED : {
-       kernel = new basic::MAT_MAT_SHARED(run_params);
+       if constexpr (isKernelEnabled(Basic_MAT_MAT_SHARED))
+         kernel = new basic::MAT_MAT_SHARED(run_params);
        break;
     }
     case Basic_MULADDSUB : {
-       kernel = new basic::MULADDSUB(run_params);
+       if constexpr (isKernelEnabled(Basic_MULADDSUB))
+         kernel = new basic::MULADDSUB(run_params);
        break;
     }
     case Basic_NESTED_INIT : {
-       kernel = new basic::NESTED_INIT(run_params);
+       if constexpr (isKernelEnabled(Basic_NESTED_INIT))
+         kernel = new basic::NESTED_INIT(run_params);
        break;
     }
     case Basic_PI_ATOMIC : {
-       kernel = new basic::PI_ATOMIC(run_params);
+       if constexpr (isKernelEnabled(Basic_PI_ATOMIC))
+         kernel = new basic::PI_ATOMIC(run_params);
        break;
     }
     case Basic_PI_REDUCE : {
-       kernel = new basic::PI_REDUCE(run_params);
+       if constexpr (isKernelEnabled(Basic_PI_REDUCE))
+         kernel = new basic::PI_REDUCE(run_params);
        break;
     }
     case Basic_REDUCE3_INT : {
-       kernel = new basic::REDUCE3_INT(run_params);
+       if constexpr (isKernelEnabled(Basic_REDUCE3_INT))
+         kernel = new basic::REDUCE3_INT(run_params);
        break;
     }
     case Basic_REDUCE_STRUCT : {
-        kernel = new basic::REDUCE_STRUCT(run_params);
+        if constexpr (isKernelEnabled(Basic_REDUCE_STRUCT))
+          kernel = new basic::REDUCE_STRUCT(run_params);
         break;
     }
     case Basic_TRAP_INT : {
-       kernel = new basic::TRAP_INT(run_params);
+       if constexpr (isKernelEnabled(Basic_TRAP_INT))
+         kernel = new basic::TRAP_INT(run_params);
        break;
     }
     case Basic_MULTI_REDUCE : {
-       kernel = new basic::MULTI_REDUCE(run_params);
+       if constexpr (isKernelEnabled(Basic_MULTI_REDUCE))
+         kernel = new basic::MULTI_REDUCE(run_params);
        break;
     }
 
@@ -1043,47 +1064,58 @@ KernelBase* getKernelObject(KernelID kid,
 // Lcals kernels...
 //
     case Lcals_DIFF_PREDICT : {
-       kernel = new lcals::DIFF_PREDICT(run_params);
+       if constexpr (isKernelEnabled(Lcals_DIFF_PREDICT))
+         kernel = new lcals::DIFF_PREDICT(run_params);
        break;
     }
     case Lcals_EOS : {
-       kernel = new lcals::EOS(run_params);
+       if constexpr (isKernelEnabled(Lcals_EOS))
+         kernel = new lcals::EOS(run_params);
        break;
     }
     case Lcals_FIRST_DIFF : {
-       kernel = new lcals::FIRST_DIFF(run_params);
+       if constexpr (isKernelEnabled(Lcals_FIRST_DIFF))
+         kernel = new lcals::FIRST_DIFF(run_params);
        break;
     }
     case Lcals_FIRST_MIN : {
-       kernel = new lcals::FIRST_MIN(run_params);
+       if constexpr (isKernelEnabled(Lcals_FIRST_MIN))
+         kernel = new lcals::FIRST_MIN(run_params);
        break;
     }
     case Lcals_FIRST_SUM : {
-       kernel = new lcals::FIRST_SUM(run_params);
+       if constexpr (isKernelEnabled(Lcals_FIRST_SUM))
+         kernel = new lcals::FIRST_SUM(run_params);
        break;
     }
     case Lcals_GEN_LIN_RECUR : {
-       kernel = new lcals::GEN_LIN_RECUR(run_params);
+       if constexpr (isKernelEnabled(Lcals_GEN_LIN_RECUR))
+         kernel = new lcals::GEN_LIN_RECUR(run_params);
        break;
     }
     case Lcals_HYDRO_1D : {
-       kernel = new lcals::HYDRO_1D(run_params);
+       if constexpr (isKernelEnabled(Lcals_HYDRO_1D))
+         kernel = new lcals::HYDRO_1D(run_params);
        break;
     }
     case Lcals_HYDRO_2D : {
-       kernel = new lcals::HYDRO_2D(run_params);
+       if constexpr (isKernelEnabled(Lcals_HYDRO_2D))
+         kernel = new lcals::HYDRO_2D(run_params);
        break;
     }
     case Lcals_INT_PREDICT : {
-       kernel = new lcals::INT_PREDICT(run_params);
+       if constexpr (isKernelEnabled(Lcals_INT_PREDICT))
+         kernel = new lcals::INT_PREDICT(run_params);
        break;
     }
     case Lcals_PLANCKIAN : {
-       kernel = new lcals::PLANCKIAN(run_params);
+       if constexpr (isKernelEnabled(Lcals_PLANCKIAN))
+         kernel = new lcals::PLANCKIAN(run_params);
        break;
     }
     case Lcals_TRIDIAG_ELIM : {
-       kernel = new lcals::TRIDIAG_ELIM(run_params);
+       if constexpr (isKernelEnabled(Lcals_TRIDIAG_ELIM))
+         kernel = new lcals::TRIDIAG_ELIM(run_params);
        break;
     }
 
@@ -1091,55 +1123,68 @@ KernelBase* getKernelObject(KernelID kid,
 // Polybench kernels...
 //
     case Polybench_2MM : {
-       kernel = new polybench::POLYBENCH_2MM(run_params);
+       if constexpr (isKernelEnabled(Polybench_2MM))
+         kernel = new polybench::POLYBENCH_2MM(run_params);
        break;
     }
     case Polybench_3MM : {
-       kernel = new polybench::POLYBENCH_3MM(run_params);
+       if constexpr (isKernelEnabled(Polybench_3MM))
+         kernel = new polybench::POLYBENCH_3MM(run_params);
        break;
     }
     case Polybench_ADI  : {
-       kernel = new polybench::POLYBENCH_ADI(run_params);
+       if constexpr (isKernelEnabled(Polybench_ADI))
+         kernel = new polybench::POLYBENCH_ADI(run_params);
        break;
     }
     case Polybench_ATAX  : {
-       kernel = new polybench::POLYBENCH_ATAX(run_params);
+       if constexpr (isKernelEnabled(Polybench_ATAX))
+         kernel = new polybench::POLYBENCH_ATAX(run_params);
        break;
     }
     case Polybench_FDTD_2D : {
-       kernel = new polybench::POLYBENCH_FDTD_2D(run_params);
+       if constexpr (isKernelEnabled(Polybench_FDTD_2D))
+         kernel = new polybench::POLYBENCH_FDTD_2D(run_params);
        break;
     }
     case Polybench_FLOYD_WARSHALL : {
-       kernel = new polybench::POLYBENCH_FLOYD_WARSHALL(run_params);
+       if constexpr (isKernelEnabled(Polybench_FLOYD_WARSHALL))
+         kernel = new polybench::POLYBENCH_FLOYD_WARSHALL(run_params);
        break;
     }
     case Polybench_GEMM : {
-       kernel = new polybench::POLYBENCH_GEMM(run_params);
+       if constexpr (isKernelEnabled(Polybench_GEMM))
+         kernel = new polybench::POLYBENCH_GEMM(run_params);
        break;
     }
     case Polybench_GEMVER : {
-       kernel = new polybench::POLYBENCH_GEMVER(run_params);
+       if constexpr (isKernelEnabled(Polybench_GEMVER))
+         kernel = new polybench::POLYBENCH_GEMVER(run_params);
        break;
     }
     case Polybench_GESUMMV : {
-       kernel = new polybench::POLYBENCH_GESUMMV(run_params);
+       if constexpr (isKernelEnabled(Polybench_GESUMMV))
+         kernel = new polybench::POLYBENCH_GESUMMV(run_params);
        break;
     }
     case Polybench_HEAT_3D : {
-       kernel = new polybench::POLYBENCH_HEAT_3D(run_params);
+       if constexpr (isKernelEnabled(Polybench_HEAT_3D))
+         kernel = new polybench::POLYBENCH_HEAT_3D(run_params);
        break;
     }
     case Polybench_JACOBI_1D : {
-       kernel = new polybench::POLYBENCH_JACOBI_1D(run_params);
+       if constexpr (isKernelEnabled(Polybench_JACOBI_1D))
+         kernel = new polybench::POLYBENCH_JACOBI_1D(run_params);
        break;
     }
     case Polybench_JACOBI_2D : {
-       kernel = new polybench::POLYBENCH_JACOBI_2D(run_params);
+       if constexpr (isKernelEnabled(Polybench_JACOBI_2D))
+         kernel = new polybench::POLYBENCH_JACOBI_2D(run_params);
        break;
     }
     case Polybench_MVT : {
-       kernel = new polybench::POLYBENCH_MVT(run_params);
+       if constexpr (isKernelEnabled(Polybench_MVT))
+         kernel = new polybench::POLYBENCH_MVT(run_params);
        break;
     }
 
@@ -1147,23 +1192,28 @@ KernelBase* getKernelObject(KernelID kid,
 // Stream kernels...
 //
     case Stream_ADD : {
-       kernel = new stream::ADD(run_params);
+       if constexpr (isKernelEnabled(Stream_ADD))
+         kernel = new stream::ADD(run_params);
        break;
     }
     case Stream_COPY : {
-       kernel = new stream::COPY(run_params);
+       if constexpr (isKernelEnabled(Stream_COPY))
+         kernel = new stream::COPY(run_params);
        break;
     }
     case Stream_DOT : {
-       kernel = new stream::DOT(run_params);
+       if constexpr (isKernelEnabled(Stream_DOT))
+         kernel = new stream::DOT(run_params);
        break;
     }
     case Stream_MUL : {
-       kernel = new stream::MUL(run_params);
+       if constexpr (isKernelEnabled(Stream_MUL))
+         kernel = new stream::MUL(run_params);
        break;
     }
     case Stream_TRIAD : {
-       kernel = new stream::TRIAD(run_params);
+       if constexpr (isKernelEnabled(Stream_TRIAD))
+         kernel = new stream::TRIAD(run_params);
        break;
     }
 
@@ -1171,84 +1221,104 @@ KernelBase* getKernelObject(KernelID kid,
 // Apps kernels...
 //
     case Apps_CONVECTION3DPA : {
-       kernel = new apps::CONVECTION3DPA(run_params);
+       if constexpr (isKernelEnabled(Apps_CONVECTION3DPA))
+         kernel = new apps::CONVECTION3DPA(run_params);
        break;
     }
 
     case Apps_DEL_DOT_VEC_2D : {
-       kernel = new apps::DEL_DOT_VEC_2D(run_params);
+       if constexpr (isKernelEnabled(Apps_DEL_DOT_VEC_2D))
+         kernel = new apps::DEL_DOT_VEC_2D(run_params);
        break;
     }
     case Apps_DIFFUSION3DPA : {
-       kernel = new apps::DIFFUSION3DPA(run_params);
+       if constexpr (isKernelEnabled(Apps_DIFFUSION3DPA))
+         kernel = new apps::DIFFUSION3DPA(run_params);
        break;
     }
     case Apps_EDGE3D : {
-       kernel = new apps::EDGE3D(run_params);
+       if constexpr (isKernelEnabled(Apps_EDGE3D))
+         kernel = new apps::EDGE3D(run_params);
        break;
     }
     case Apps_ENERGY : {
-       kernel = new apps::ENERGY(run_params);
+       if constexpr (isKernelEnabled(Apps_ENERGY))
+         kernel = new apps::ENERGY(run_params);
        break;
     }
     case Apps_FEMSWEEP : {
-       kernel = new apps::FEMSWEEP(run_params);
+       if constexpr (isKernelEnabled(Apps_FEMSWEEP))
+         kernel = new apps::FEMSWEEP(run_params);
        break;
     }
     case Apps_FIR : {
-       kernel = new apps::FIR(run_params);
+       if constexpr (isKernelEnabled(Apps_FIR))
+         kernel = new apps::FIR(run_params);
        break;
     }
     case Apps_INTSC_HEXHEX : {
-       kernel = new apps::INTSC_HEXHEX(run_params);
+       if constexpr (isKernelEnabled(Apps_INTSC_HEXHEX))
+         kernel = new apps::INTSC_HEXHEX(run_params);
        break;
     }
     case Apps_INTSC_HEXRECT : {
-       kernel = new apps::INTSC_HEXRECT(run_params);
+       if constexpr (isKernelEnabled(Apps_INTSC_HEXRECT))
+         kernel = new apps::INTSC_HEXRECT(run_params);
        break;
     }
     case Apps_LTIMES : {
-       kernel = new apps::LTIMES(run_params);
+       if constexpr (isKernelEnabled(Apps_LTIMES))
+         kernel = new apps::LTIMES(run_params);
        break;
     }
     case Apps_LTIMES_NOVIEW : {
-       kernel = new apps::LTIMES_NOVIEW(run_params);
+       if constexpr (isKernelEnabled(Apps_LTIMES_NOVIEW))
+         kernel = new apps::LTIMES_NOVIEW(run_params);
        break;
     }
     case Apps_MASS3DEA : {
-       kernel = new apps::MASS3DEA(run_params);
+       if constexpr (isKernelEnabled(Apps_MASS3DEA))
+         kernel = new apps::MASS3DEA(run_params);
        break;
     }
     case Apps_MASS3DPA : {
-       kernel = new apps::MASS3DPA(run_params);
+       if constexpr (isKernelEnabled(Apps_MASS3DPA))
+         kernel = new apps::MASS3DPA(run_params);
        break;
     }
     case Apps_MASS3DPA_ATOMIC : {
-       kernel = new apps::MASS3DPA_ATOMIC(run_params);
+       if constexpr (isKernelEnabled(Apps_MASS3DPA_ATOMIC))
+         kernel = new apps::MASS3DPA_ATOMIC(run_params);
        break;
     }    
     case Apps_MASSVEC3DPA : {
-       kernel = new apps::MASSVEC3DPA(run_params);
+       if constexpr (isKernelEnabled(Apps_MASSVEC3DPA))
+         kernel = new apps::MASSVEC3DPA(run_params);
        break;
     }
     case Apps_MATVEC_3D_STENCIL : {
-       kernel = new apps::MATVEC_3D_STENCIL(run_params);
+       if constexpr (isKernelEnabled(Apps_MATVEC_3D_STENCIL))
+         kernel = new apps::MATVEC_3D_STENCIL(run_params);
        break;
     }
     case Apps_NODAL_ACCUMULATION_3D : {
-       kernel = new apps::NODAL_ACCUMULATION_3D(run_params);
+       if constexpr (isKernelEnabled(Apps_NODAL_ACCUMULATION_3D))
+         kernel = new apps::NODAL_ACCUMULATION_3D(run_params);
        break;
     }
     case Apps_PRESSURE : {
-       kernel = new apps::PRESSURE(run_params);
+       if constexpr (isKernelEnabled(Apps_PRESSURE))
+         kernel = new apps::PRESSURE(run_params);
        break;
     }
     case Apps_VOL3D : {
-       kernel = new apps::VOL3D(run_params);
+       if constexpr (isKernelEnabled(Apps_VOL3D))
+         kernel = new apps::VOL3D(run_params);
        break;
     }
     case Apps_ZONAL_ACCUMULATION_3D : {
-       kernel = new apps::ZONAL_ACCUMULATION_3D(run_params);
+       if constexpr (isKernelEnabled(Apps_ZONAL_ACCUMULATION_3D))
+         kernel = new apps::ZONAL_ACCUMULATION_3D(run_params);
        break;
     }
 
@@ -1256,35 +1326,43 @@ KernelBase* getKernelObject(KernelID kid,
 // Algorithm kernels...
 //
     case Algorithm_SCAN: {
-       kernel = new algorithm::SCAN(run_params);
+       if constexpr (isKernelEnabled(Algorithm_SCAN))
+         kernel = new algorithm::SCAN(run_params);
        break;
     }
     case Algorithm_SORT: {
-       kernel = new algorithm::SORT(run_params);
+       if constexpr (isKernelEnabled(Algorithm_SORT))
+         kernel = new algorithm::SORT(run_params);
        break;
     }
     case Algorithm_SORTPAIRS: {
-       kernel = new algorithm::SORTPAIRS(run_params);
+       if constexpr (isKernelEnabled(Algorithm_SORTPAIRS))
+         kernel = new algorithm::SORTPAIRS(run_params);
        break;
     }
     case Algorithm_REDUCE_SUM: {
-       kernel = new algorithm::REDUCE_SUM(run_params);
+       if constexpr (isKernelEnabled(Algorithm_REDUCE_SUM))
+         kernel = new algorithm::REDUCE_SUM(run_params);
        break;
     }
     case Algorithm_MEMSET: {
-       kernel = new algorithm::MEMSET(run_params);
+       if constexpr (isKernelEnabled(Algorithm_MEMSET))
+         kernel = new algorithm::MEMSET(run_params);
        break;
     }
     case Algorithm_MEMCPY: {
-       kernel = new algorithm::MEMCPY(run_params);
+       if constexpr (isKernelEnabled(Algorithm_MEMCPY))
+         kernel = new algorithm::MEMCPY(run_params);
        break;
     }
     case Algorithm_ATOMIC: {
-       kernel = new algorithm::ATOMIC(run_params);
+       if constexpr (isKernelEnabled(Algorithm_ATOMIC))
+         kernel = new algorithm::ATOMIC(run_params);
        break;
     }
     case Algorithm_HISTOGRAM: {
-       kernel = new algorithm::HISTOGRAM(run_params);
+       if constexpr (isKernelEnabled(Algorithm_HISTOGRAM))
+         kernel = new algorithm::HISTOGRAM(run_params);
        break;
     }
 
@@ -1292,24 +1370,29 @@ KernelBase* getKernelObject(KernelID kid,
 // Comm kernels...
 //
     case Comm_HALO_PACKING : {
-       kernel = new comm::HALO_PACKING(run_params);
+       if constexpr (isKernelEnabled(Comm_HALO_PACKING))
+         kernel = new comm::HALO_PACKING(run_params);
        break;
     }
     case Comm_HALO_PACKING_FUSED : {
-       kernel = new comm::HALO_PACKING_FUSED(run_params);
+       if constexpr (isKernelEnabled(Comm_HALO_PACKING_FUSED))
+         kernel = new comm::HALO_PACKING_FUSED(run_params);
        break;
     }
 #if defined(RAJA_PERFSUITE_ENABLE_MPI)
     case Comm_HALO_SENDRECV : {
-       kernel = new comm::HALO_SENDRECV(run_params);
+       if constexpr (isKernelEnabled(Comm_HALO_SENDRECV))
+         kernel = new comm::HALO_SENDRECV(run_params);
        break;
     }
     case Comm_HALO_EXCHANGE : {
-       kernel = new comm::HALO_EXCHANGE(run_params);
+       if constexpr (isKernelEnabled(Comm_HALO_EXCHANGE))
+         kernel = new comm::HALO_EXCHANGE(run_params);
        break;
     }
     case Comm_HALO_EXCHANGE_FUSED : {
-       kernel = new comm::HALO_EXCHANGE_FUSED(run_params);
+       if constexpr (isKernelEnabled(Comm_HALO_EXCHANGE_FUSED))
+         kernel = new comm::HALO_EXCHANGE_FUSED(run_params);
        break;
     }
 #endif
@@ -1319,6 +1402,8 @@ KernelBase* getKernelObject(KernelID kid,
     }
 
   } // end switch on kernel id
+
+  if (!kernel) return nullptr;
 
   if (run_params.getSizeMeaning() == RunParams::SizeMeaning::Memory) {
 

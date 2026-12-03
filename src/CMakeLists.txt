@@ -8,6 +8,7 @@
 ###############################################################################
 
 include_directories(.)
+include(KernelSelection.cmake)
 
 add_subdirectory(common)
 add_subdirectory(basic)
@@ -22,6 +23,16 @@ add_subdirectory(stream)
 add_subdirectory(stream-kokkos)
 add_subdirectory(algorithm)
 add_subdirectory(comm)
+
+get_property(enabled_kernels GLOBAL PROPERTY RAJAPERF_ENABLED_KERNELS)
+list(REMOVE_DUPLICATES enabled_kernels)
+set(kernel_cases "// Generated from the selected benchmark sources.\n")
+foreach(kernel IN LISTS enabled_kernels)
+  string(APPEND kernel_cases "    case ${kernel}: return true;\n")
+endforeach()
+file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/include/rajaperf_kernels.inc"
+     CONTENT "${kernel_cases}")
+message(STATUS "Compiled benchmarks: ${enabled_kernels}")
 
 set(RAJA_PERFSUITE_LIBS
     common
@@ -43,9 +54,8 @@ list(APPEND RAJA_PERFSUITE_EXECUTABLE_DEPENDS ${RAJA_PERFSUITE_DEPENDS})
 if(RAJA_ENABLE_TARGET_OPENMP)
   remove_definitions(-DRUN_RAJA_SEQ -DRUN_OPENMP )
 
-blt_add_executable(
-  NAME raja-perf-omptarget.exe
-  SOURCES RAJAPerfSuiteDriver.cpp
+set(omptarget_sources
+  RAJAPerfSuiteDriver.cpp
   apps/AppsData.cpp
   apps/CONVECTION3DPA.cpp
   apps/CONVECTION3DPA-Seq.cpp
@@ -291,6 +301,11 @@ blt_add_executable(
   comm/HALO_EXCHANGE_FUSED.cpp
   comm/HALO_EXCHANGE_FUSED-Seq.cpp
   comm/HALO_EXCHANGE_FUSED-OMPTarget.cpp
+)
+rajaperf_filter_sources(omptarget_sources ${omptarget_sources})
+blt_add_executable(
+  NAME raja-perf-omptarget.exe
+  SOURCES ${omptarget_sources}
   DEPENDS_ON ${RAJA_PERFSUITE_EXECUTABLE_DEPENDS}
 )
 install( TARGETS raja-perf-omptarget.exe

@@ -7,7 +7,7 @@
 # SPDX-License-Identifier: (BSD-3-Clause)
 ###############################################################################
 
-blt_add_library(
+rajaperf_add_library(
   NAME stream
   SOURCES ADD.cpp
           ADD-Seq.cpp 

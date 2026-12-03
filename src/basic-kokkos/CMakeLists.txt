@@ -9,7 +9,7 @@
 
 #include_directories(SYSTEM ${CMAKE_CURRENT_SOURCE_DIR}/../basic)
 
-blt_add_library(
+rajaperf_add_library(
   NAME basic-kokkos
   SOURCES
           PI_ATOMIC-Kokkos.cpp

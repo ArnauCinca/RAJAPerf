@@ -8,7 +8,7 @@
 ###############################################################################
 
 
-blt_add_library(
+rajaperf_add_library(
   NAME apps-kokkos
   SOURCES
           NODAL_ACCUMULATION_3D-Kokkos.cpp

@@ -74,19 +74,13 @@ void NESTED_INIT::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_y);
       const size_t grid_size_z = RAJA_DIVIDE_CEILING_INT(nk, threads_per_team_z);
-      #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y * grid_size_z) \
-              thread_limit(threads_per_team_x * threads_per_team_y * threads_per_team_z) \
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, grid_size_z) \
+              thread_limit(threads_per_team_x, threads_per_team_y, threads_per_team_z) \
               is_device_ptr(array) device( did )
       {
-        // Decode the flattened launch using the Base variant's tile shape.
-        const Index_type block_x = ompx_block_id_x() % grid_size_x;
-        const Index_type block_y = (ompx_block_id_x() / grid_size_x) % grid_size_y;
-        const Index_type block_z = ompx_block_id_x() / (grid_size_x * grid_size_y);
-        const Index_type thread_x = ompx_thread_id_x() % threads_per_team_x;
-        const Index_type thread_y = (ompx_thread_id_x() / threads_per_team_x) % threads_per_team_y;
-        Index_type i = block_x * threads_per_team_x + thread_x;
-        Index_type j = block_y * threads_per_team_y + thread_y;
-        Index_type k = block_z;
+        Index_type i = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type j = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        Index_type k = ompx_block_id_z();
         if (i < ni && j < nj && k < nk) {
           NESTED_INIT_BODY;
         }

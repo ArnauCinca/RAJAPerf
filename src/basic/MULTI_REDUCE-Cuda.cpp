@@ -34,7 +34,7 @@ __global__ void multi_reduce_atomic_runtime(MULTI_REDUCE::Data_ptr global_values
                                             Index_type shared_replication,
                                             Index_type global_replication)
 {
-  if (shared_replication > 0) {
+ /* if (shared_replication > 0) {
 
     extern __shared__ MULTI_REDUCE::Data_type shared_values[];
     for (Index_type t = threadIdx.x;
@@ -72,6 +72,30 @@ __global__ void multi_reduce_atomic_runtime(MULTI_REDUCE::Data_ptr global_values
       Index_type offset = bins[i] + RAJA::power_of_2_mod(warp, global_replication) * num_bins;
       RAJAPERF_ATOMIC_ADD_CUDA(global_values[offset], data[i]);
     }
+  }*/
+
+  extern __shared__ MULTI_REDUCE::Data_type shared_values[];
+  const Index_type thread = threadIdx.x;
+  const Index_type block =  blockIdx.x;
+  const Index_type grid_stride = gridDim.x * block_size;
+
+  for (Index_type t = thread; t < num_bins; t += block_size) {
+    shared_values[t] = MULTI_REDUCE::Data_type(0);
+  }
+  __syncthreads();
+
+  Index_type i = block * block_size + thread;
+  for ( ; i < iend ; i += grid_stride ) {
+    RAJAPERF_ATOMIC_ADD_CUDA(shared_values[bins[i]], data[i]);
+  }
+
+  __syncthreads();
+
+  for (Index_type bin = thread; bin < num_bins; bin += block_size) {
+    const MULTI_REDUCE::Data_type block_sum = shared_values[bin];
+    if (block_sum != MULTI_REDUCE::Data_type(0)) {
+      RAJAPERF_ATOMIC_ADD_CUDA(global_values[bin], block_sum);
+    }
   }
 }
 
@@ -100,7 +124,8 @@ void MULTI_REDUCE::runCudaVariantAtomicRuntime(VariantID vid)
     const Index_type max_shmem_per_block_in_bytes = func_attr.maxDynamicSharedSizeBytes;
     const Index_type max_shared_replication = max_shmem_per_block_in_bytes / sizeof(Data_type) / num_bins;
 
-    const Index_type shared_replication = RAJA::prev_pow2(std::min(preferred_shared_replication, max_shared_replication));
+    //const Index_type shared_replication = RAJA::prev_pow2(std::min(preferred_shared_replication, max_shared_replication));
+    const Index_type shared_replication = 1;
     const Index_type shmem = shared_replication * num_bins * sizeof(Data_type);
 
     const Index_type max_grid_size = RAJAPERF_CUDA_GET_MAX_BLOCKS(
@@ -108,7 +133,8 @@ void MULTI_REDUCE::runCudaVariantAtomicRuntime(VariantID vid)
     const Index_type normal_grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
     const Index_type grid_size = std::min(normal_grid_size, max_grid_size);
 
-    const Index_type global_replication = RAJA::next_pow2(std::min(preferred_global_replication, grid_size));
+    //const Index_type global_replication = RAJA::next_pow2(std::min(preferred_global_replication, grid_size));
+    const Index_type global_replication = 1;
 
     RAJAPERF_CUDA_REDUCER_SETUP(Data_ptr, values, hvalues, num_bins, global_replication);
 

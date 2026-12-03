@@ -1190,6 +1190,9 @@ void Executor::runWarmupKernels()
 
   for ( auto kid = warmup_kernel_ids.begin();
              kid != warmup_kernel_ids.end(); ++ kid ) {
+
+    // Minimal warmup may request benchmarks omitted from a subset build.
+    if (!isKernelEnabled(*kid)) continue;
     //
     // Note that we create a new kernel object for each kernel to run
     // in warmup so we don't pollute timing data, checksum data, etc.

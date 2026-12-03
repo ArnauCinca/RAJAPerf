@@ -1989,6 +1989,7 @@ void RunParams::printKernelNames(std::ostream& str) const
   str << "\nAvailable kernels:";
   str << "\n------------------\n";
   for (int kid = 0; kid < NumKernels; ++kid) {
+    if (!isKernelEnabled(static_cast<KernelID>(kid))) continue;
     str << getKernelName(static_cast<KernelID>(kid)) << std::endl;
   }
   str.flush();
@@ -2000,6 +2001,7 @@ void RunParams::printFullKernelNames(std::ostream& str) const
   str << "\nAvailable kernels (<group name>_<kernel name>):";
   str << "\n-----------------------------------------\n";
   for (int kid = 0; kid < NumKernels; ++kid) {
+    if (!isKernelEnabled(static_cast<KernelID>(kid))) continue;
     str << getFullKernelName(static_cast<KernelID>(kid)) << std::endl;
   }
   str.flush();
@@ -2084,6 +2086,7 @@ void RunParams::printFeatureKernels(std::ostream& str) const
     str << getFeatureName(tfid) << std::endl;
     for (int kid = 0; kid < NumKernels; ++kid) {
       KernelID tkid = static_cast<KernelID>(kid);
+      if (!isKernelEnabled(tkid)) continue;
       KernelBase* kern = getKernelObject(tkid, *this);
       if ( kern->usesFeature(tfid) ) {
         str << "\t" << getFullKernelName(tkid) << std::endl;
@@ -2101,6 +2104,7 @@ void RunParams::printKernelFeatures(std::ostream& str) const
   str << "\n-----------------------------------------\n";
   for (int kid = 0; kid < NumKernels; ++kid) {
     KernelID tkid = static_cast<KernelID>(kid);
+    if (!isKernelEnabled(tkid)) continue;
     str << getFullKernelName(tkid) << std::endl;
     KernelBase* kern = getKernelObject(tkid, *this);
     for (int fid = 0; fid < NumFeatures; ++fid) {
@@ -2133,6 +2137,7 @@ void RunParams::printChecksumConsistencyKernels(std::ostream& str) const
     str << getChecksumConsistencyName(tcc) << std::endl;
     for (int kid = 0; kid < NumKernels; ++kid) {
       KernelID tkid = static_cast<KernelID>(kid);
+      if (!isKernelEnabled(tkid)) continue;
       KernelBase* kern = getKernelObject(tkid, *this);
       if ( kern->getChecksumConsistency() == tcc ) {
         str << "\t" << getFullKernelName(tkid) << std::endl;
@@ -2150,6 +2155,7 @@ void RunParams::printKernelChecksumConsistencies(std::ostream& str) const
   str << "\n-----------------------------------------\n";
   for (int kid = 0; kid < NumKernels; ++kid) {
     KernelID tkid = static_cast<KernelID>(kid);
+    if (!isKernelEnabled(tkid)) continue;
     str << getFullKernelName(tkid) << std::endl;
     KernelBase* kern = getKernelObject(tkid, *this);
     ChecksumConsistency tcc = kern->getChecksumConsistency();
@@ -2178,6 +2184,7 @@ void RunParams::printComplexityKernels(std::ostream& str) const
     str << getComplexityName(tac) << std::endl;
     for (int kid = 0; kid < NumKernels; ++kid) {
       KernelID tkid = static_cast<KernelID>(kid);
+      if (!isKernelEnabled(tkid)) continue;
       KernelBase* kern = getKernelObject(tkid, *this);
       if ( kern->getComplexity() == tac ) {
         str << "\t" << getFullKernelName(tkid) << std::endl;
@@ -2195,6 +2202,7 @@ void RunParams::printKernelComplexities(std::ostream& str) const
   str << "\n-----------------------------------------\n";
   for (int kid = 0; kid < NumKernels; ++kid) {
     KernelID tkid = static_cast<KernelID>(kid);
+    if (!isKernelEnabled(tkid)) continue;
     str << getFullKernelName(tkid) << std::endl;
     KernelBase* kern = getKernelObject(tkid, *this);
     Complexity tac = kern->getComplexity();
@@ -2381,6 +2389,7 @@ void RunParams::processKernelInput()
 
             for (int kid = 0; kid < NumKernels; ++kid) {
               KernelID tkid = static_cast<KernelID>(kid);
+              if (!isKernelEnabled(tkid)) continue;
               KernelBase* kern = getKernelObject(tkid, *this);
               if ( kern->usesFeature(tfid) ) {
                  exclude_kernels.insert( tkid );
@@ -2442,6 +2451,7 @@ void RunParams::processKernelInput()
 
       for (size_t kid = 0; kid < NumKernels; ++kid) {
         KernelID tkid = static_cast<KernelID>(kid);
+        if (!isKernelEnabled(tkid)) continue;
         if ( getFullKernelName(tkid).find(gname) != std::string::npos &&
              exclude_kernels.find(tkid) == exclude_kernels.end()) {
           specified_warmup_kernel_ids.insert(tkid);
@@ -2460,6 +2470,7 @@ void RunParams::processKernelInput()
 
       for (size_t kid = 0; kid < NumKernels && !found_it; ++kid) {
         KernelID tkid = static_cast<KernelID>(kid);
+        if (!isKernelEnabled(tkid)) continue;
         if ( getKernelName(tkid) == *it || getFullKernelName(tkid) == *it ) {
           if (exclude_kernels.find(tkid) == exclude_kernels.end()) {
             specified_warmup_kernel_ids.insert(tkid);
@@ -2486,6 +2497,7 @@ void RunParams::processKernelInput()
     //
     for (size_t kid = 0; kid < NumKernels; ++kid) {
       KernelID tkid = static_cast<KernelID>(kid);
+      if (!isKernelEnabled(tkid)) continue;
       if (exclude_kernels.find(tkid) == exclude_kernels.end()) {
         run_kernels.insert( tkid );
       }
@@ -2541,6 +2553,7 @@ void RunParams::processKernelInput()
 
               for (int kid = 0; kid < NumKernels; ++kid) {
                 KernelID tkid = static_cast<KernelID>(kid);
+                if (!isKernelEnabled(tkid)) continue;
                 KernelBase* kern = getKernelObject(tkid, *this);
                 if ( kern->usesFeature(tfid) &&
                      exclude_kernels.find(tkid) == exclude_kernels.end() ) {
@@ -2587,6 +2600,7 @@ void RunParams::processKernelInput()
       for (size_t kid = 0; kid < NumKernels; ++kid)
       {
         KernelID tkid = static_cast<KernelID>(kid);
+        if (!isKernelEnabled(tkid)) continue;
         if ( getFullKernelName(tkid).find(group_name) != std::string::npos &&
              exclude_kernels.find(tkid) == exclude_kernels.end()) {
           run_kernels.insert(tkid);
@@ -2605,6 +2619,7 @@ void RunParams::processKernelInput()
 
       for (size_t kid = 0; kid < NumKernels && !found_it; ++kid) {
         KernelID tkid = static_cast<KernelID>(kid);
+        if (!isKernelEnabled(tkid)) continue;
         if ( getKernelName(tkid) == kern_name ||
              getFullKernelName(tkid) == kern_name ) {
           if (exclude_kernels.find(tkid) == exclude_kernels.end()) {

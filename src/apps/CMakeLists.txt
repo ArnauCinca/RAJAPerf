@@ -7,7 +7,7 @@
 # SPDX-License-Identifier: (BSD-3-Clause)
 ###############################################################################
 
-blt_add_library(
+rajaperf_add_library(
   NAME apps
   SOURCES AppsData.cpp
           CONVECTION3DPA.cpp

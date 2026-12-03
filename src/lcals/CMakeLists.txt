@@ -7,7 +7,7 @@
 # SPDX-License-Identifier: (BSD-3-Clause)
 ###############################################################################
 
-blt_add_library(
+rajaperf_add_library(
   NAME lcals
   SOURCES DIFF_PREDICT.cpp
           DIFF_PREDICT-Seq.cpp

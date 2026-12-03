@@ -40,6 +40,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    /* Previous implementation using OpenMP reductions.
     #pragma omp target enter data map(to:x0,xp,y,yp,h)
 
     startTimer();
@@ -68,37 +69,122 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
     stopTimer();
 
     #pragma omp target exit data map(delete: x0,xp,y,yp,h)
+    */
 
-  } else if ( vid == Base_OpenMPTarget_Bare ) {
-
-    #pragma omp target enter data map(to:x0,xp,y,yp,h)
+    Real_ptr sumx;
+    allocData(getReductionDataSpace(vid), sumx, 1);
+    const Real_type sumx_init = m_sumx_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("TRAP_INT_1");
-      Real_type sumx = m_sumx_init;
+      initOpenMPDeviceData(sumx, &sumx_init, 1);
 
-      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
-      #pragma omp target teams ompx_bare num_teams(grid_size) \
-              thread_limit(threads_per_team) \
-              map(tofrom: sumx)
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
+              is_device_ptr(sumx)
+      #pragma omp parallel
       {
-        Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
-        if (i < iend) {
+        Real_ptr psumx =
+            static_cast<Real_ptr>(omp_get_dyn_gprivate_nofb_ptr());
+        const Index_type thread = omp_get_thread_num_dim(0);
+        const Index_type block = omp_get_team_num_dim(0);
+        const Index_type block_size = omp_get_num_threads_dim(0);
+        const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
+
+        // Match trapint's per-thread accumulation and shared-memory tree.
+        psumx[thread] = 0.0;
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
           Real_type x = x0 + i*h;
-          RAJAPERF_ATOMIC_ADD_OMP(sumx, trap_int_func(x, y, xp, yp));
+          Real_type val = trap_int_func(x, y, xp, yp);
+          psumx[thread] += val;
+        }
+        #pragma omp barrier
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            psumx[thread] += psumx[thread + offset];
+          }
+          #pragma omp barrier
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(*sumx, psumx[0]);
         }
       }
 
-      m_sumx += sumx * h;
+      Real_type sumx_final;
+      getOpenMPDeviceData(&sumx_final, sumx, 1);
+      m_sumx += sumx_final * h;
       RP_CALI_SUBKERNEL_END("TRAP_INT_1");
 
     }
     stopTimer();
 
-    #pragma omp target exit data map(delete: x0,xp,y,yp,h)
+    deallocData(getReductionDataSpace(vid), sumx);
+
+  } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    Real_ptr sumx;
+    allocData(getReductionDataSpace(vid), sumx, 1);
+    const Real_type sumx_init = m_sumx_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
+    startTimer();
+    // Loop counter increment uses macro to quiet C++20 compiler warning
+    for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+      RP_CALI_SUBKERNEL_BEGIN("TRAP_INT_1");
+      initOpenMPDeviceData(sumx, &sumx_init, 1);
+
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
+              is_device_ptr(sumx)
+      {
+        Real_ptr psumx =
+            static_cast<Real_ptr>(llvm_omp_target_dynamic_shared_alloc());
+        const Index_type thread = ompx_thread_id_x();
+        const Index_type block = ompx_block_id_x();
+        const Index_type block_size = ompx_block_dim_x();
+        const Index_type grid_stride = ompx_grid_dim_x() * block_size;
+
+        // Match trapint's per-thread accumulation and shared-memory tree.
+        psumx[thread] = 0.0;
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          Real_type x = x0 + i*h;
+          Real_type val = trap_int_func(x, y, xp, yp);
+          psumx[thread] += val;
+        }
+        ompx_sync_block_acq_rel();
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            psumx[thread] += psumx[thread + offset];
+          }
+          ompx_sync_block_acq_rel();
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(*sumx, psumx[0]);
+        }
+      }
+
+      Real_type sumx_final;
+      getOpenMPDeviceData(&sumx_final, sumx, 1);
+      m_sumx += sumx_final * h;
+      RP_CALI_SUBKERNEL_END("TRAP_INT_1");
+
+    }
+    stopTimer();
+
+    deallocData(getReductionDataSpace(vid), sumx);
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 

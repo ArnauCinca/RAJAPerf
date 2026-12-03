@@ -179,9 +179,19 @@ using Complex_ptr = Complex_type*;
 #define RAJAPERF_ATOMIC_ADD_SEQ(lhs, rhs) \
       (lhs) += (rhs)
 
+      //RAJAPERF_PRAGMA(omp atomic memscope(cgroup))
+      //RAJAPERF_PRAGMA(omp atomic compare memscope(cgroup))
+
 #define RAJAPERF_ATOMIC_ADD_OMP(lhs, rhs) \
       RAJAPERF_PRAGMA(omp atomic) \
       (lhs) += (rhs)
+
+#define RAJAPERF_ATOMIC_MIN_OMP(lhs, rhs) \
+      RAJAPERF_PRAGMA(omp atomic compare) \
+      if ((rhs) < (lhs)) { (lhs) = (rhs); }
+#define RAJAPERF_ATOMIC_MAX_OMP(lhs, rhs) \
+      RAJAPERF_PRAGMA(omp atomic compare) \
+      if ((rhs) > (lhs)) { (lhs) = (rhs); }
 
 #define RAJAPERF_ATOMIC_ADD_CUDA(lhs, rhs) \
       ::atomicAdd(&(lhs), (rhs))

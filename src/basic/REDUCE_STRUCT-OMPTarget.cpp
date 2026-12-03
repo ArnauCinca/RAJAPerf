@@ -40,6 +40,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
     case Base_OpenMPTarget : {
 
+      /* Previous implementation using OpenMP reductions.
       Real_ptr xa = x;
       Real_ptr ya = y;
 
@@ -89,53 +90,201 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
       }
       stopTimer();
+      */
 
-      break;
-    }
-
-    case Base_OpenMPTarget_Bare : {
-
-      Real_ptr xa = x;
-      Real_ptr ya = y;
+      Real_ptr mem;
+      allocData(getReductionDataSpace(vid), mem, 6);
+      const Real_type init_sum = m_init_sum;
+      const Real_type init_min = m_init_min;
+      const Real_type init_max = m_init_max;
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("REDUCE_STRUCT_1");
-        Real_type xsum = m_init_sum; Real_type ysum = m_init_sum;
-        Real_type xmin = m_init_min; Real_type ymin = m_init_min;
-        Real_type xmax = m_init_max; Real_type ymax = m_init_max;
-        const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
-        #pragma omp target teams ompx_bare num_teams(grid_size) \
-                thread_limit(threads_per_team) \
-                is_device_ptr(xa, ya) device( did ) map(tofrom:xsum, xmin, xmax, ysum, ymin, ymax)
+        Real_type imem[6] {init_sum, init_min, init_max, init_sum, init_min, init_max};
+        initOpenMPDeviceData(mem, imem, 6);
+
+        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+                thread_limit(dims(3): threads_per_team, 1, 1) \
+                dyn_groupprivate(fallback(abort): 6 * threads_per_team * sizeof(Real_type)) \
+                is_device_ptr(x, y, mem) device( did )
+        #pragma omp parallel
         {
-          Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
-          if (i < iend) {
-            RAJAPERF_ATOMIC_ADD_OMP(xsum, xa[i]);
-            #pragma omp atomic compare
-            if (xa[i] < xmin) { xmin = xa[i]; }
-            #pragma omp atomic compare
-            if (xa[i] > xmax) { xmax = xa[i]; }
-            RAJAPERF_ATOMIC_ADD_OMP(ysum, ya[i]);
-            #pragma omp atomic compare
-            if (ya[i] < ymin) { ymin = ya[i]; }
-            #pragma omp atomic compare
-            if (ya[i] > ymax) { ymax = ya[i]; }
+          Real_ptr shared =
+              static_cast<Real_ptr>(omp_get_dyn_gprivate_nofb_ptr());
+          const Index_type thread = omp_get_thread_num_dim(0);
+          const Index_type block = omp_get_team_num_dim(0);
+          const Index_type block_size = omp_get_num_threads_dim(0);
+          const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
+
+          // Match reduce_struct's six shared arrays and reduction tree.
+          Real_ptr pxsum = shared + 0 * block_size;
+          Real_ptr pxmin = shared + 1 * block_size;
+          Real_ptr pxmax = shared + 2 * block_size;
+          Real_ptr pysum = shared + 3 * block_size;
+          Real_ptr pymin = shared + 4 * block_size;
+          Real_ptr pymax = shared + 5 * block_size;
+
+          pxsum[thread] = init_sum;
+          pxmin[thread] = init_min;
+          pxmax[thread] = init_max;
+
+          pysum[thread] = init_sum;
+          pymin[thread] = init_min;
+          pymax[thread] = init_max;
+
+          for (Index_type i = ibegin + block * block_size + thread;
+               i < iend; i += grid_stride) {
+            pxsum[thread] += x[i];
+            pxmin[thread] = RAJA_MIN(pxmin[thread], x[i]);
+            pxmax[thread] = RAJA_MAX(pxmax[thread], x[i]);
+
+            pysum[thread] += y[i];
+            pymin[thread] = RAJA_MIN(pymin[thread], y[i]);
+            pymax[thread] = RAJA_MAX(pymax[thread], y[i]);
+          }
+          #pragma omp barrier
+
+          for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+            if (thread < offset) {
+              pxsum[thread] += pxsum[thread + offset];
+              pxmin[thread] = RAJA_MIN(pxmin[thread], pxmin[thread + offset]);
+              pxmax[thread] = RAJA_MAX(pxmax[thread], pxmax[thread + offset]);
+
+              pysum[thread] += pysum[thread + offset];
+              pymin[thread] = RAJA_MIN(pymin[thread], pymin[thread + offset]);
+              pymax[thread] = RAJA_MAX(pymax[thread], pymax[thread + offset]);
+            }
+            #pragma omp barrier
+          }
+
+          if (thread == 0) {
+            RAJAPERF_ATOMIC_ADD_OMP(mem[0], pxsum[0]);
+            RAJAPERF_ATOMIC_MIN_OMP(mem[1], pxmin[0]);
+            RAJAPERF_ATOMIC_MAX_OMP(mem[2], pxmax[0]);
+
+            RAJAPERF_ATOMIC_ADD_OMP(mem[3], pysum[0]);
+            RAJAPERF_ATOMIC_MIN_OMP(mem[4], pymin[0]);
+            RAJAPERF_ATOMIC_MAX_OMP(mem[5], pymax[0]);
           }
         }
 
-        points.SetCenter(xsum/points.N, ysum/points.N);
-        points.SetXMin(xmin);
-        points.SetXMax(xmax);
-        points.SetYMin(ymin);
-        points.SetYMax(ymax);
+        Real_type hmem[6];
+        getOpenMPDeviceData(hmem, mem, 6);
+        points.SetCenter(hmem[0]/points.N, hmem[3]/points.N);
+        points.SetXMin(hmem[1]);
+        points.SetXMax(hmem[2]);
+        points.SetYMin(hmem[4]);
+        points.SetYMax(hmem[5]);
         m_points = points;
         RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
 
       }
       stopTimer();
+
+      deallocData(getReductionDataSpace(vid), mem);
+
+      break;
+    }
+
+    case Base_OpenMPTarget_Bare : {
+
+      Real_ptr mem;
+      allocData(getReductionDataSpace(vid), mem, 6);
+      const Real_type init_sum = m_init_sum;
+      const Real_type init_min = m_init_min;
+      const Real_type init_max = m_init_max;
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
+      startTimer();
+      // Loop counter increment uses macro to quiet C++20 compiler warning
+      for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
+
+        RP_CALI_SUBKERNEL_BEGIN("REDUCE_STRUCT_1");
+        Real_type imem[6] {init_sum, init_min, init_max, init_sum, init_min, init_max};
+        initOpenMPDeviceData(mem, imem, 6);
+
+        #pragma omp target teams ompx_bare num_teams(grid_size) \
+                thread_limit(threads_per_team) \
+                ompx_dyn_cgroup_mem(6 * threads_per_team * sizeof(Real_type)) \
+                is_device_ptr(x, y, mem) device( did )
+        {
+          Real_ptr shared =
+              static_cast<Real_ptr>(llvm_omp_target_dynamic_shared_alloc());
+          const Index_type thread = ompx_thread_id_x();
+          const Index_type block = ompx_block_id_x();
+          const Index_type block_size = ompx_block_dim_x();
+          const Index_type grid_stride = ompx_grid_dim_x() * block_size;
+
+          // Match reduce_struct's six shared arrays and reduction tree.
+          Real_ptr pxsum = shared + 0 * block_size;
+          Real_ptr pxmin = shared + 1 * block_size;
+          Real_ptr pxmax = shared + 2 * block_size;
+          Real_ptr pysum = shared + 3 * block_size;
+          Real_ptr pymin = shared + 4 * block_size;
+          Real_ptr pymax = shared + 5 * block_size;
+
+          pxsum[thread] = init_sum;
+          pxmin[thread] = init_min;
+          pxmax[thread] = init_max;
+
+          pysum[thread] = init_sum;
+          pymin[thread] = init_min;
+          pymax[thread] = init_max;
+
+          for (Index_type i = ibegin + block * block_size + thread;
+               i < iend; i += grid_stride) {
+            pxsum[thread] += x[i];
+            pxmin[thread] = RAJA_MIN(pxmin[thread], x[i]);
+            pxmax[thread] = RAJA_MAX(pxmax[thread], x[i]);
+
+            pysum[thread] += y[i];
+            pymin[thread] = RAJA_MIN(pymin[thread], y[i]);
+            pymax[thread] = RAJA_MAX(pymax[thread], y[i]);
+          }
+          ompx_sync_block_acq_rel();
+
+          for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+            if (thread < offset) {
+              pxsum[thread] += pxsum[thread + offset];
+              pxmin[thread] = RAJA_MIN(pxmin[thread], pxmin[thread + offset]);
+              pxmax[thread] = RAJA_MAX(pxmax[thread], pxmax[thread + offset]);
+
+              pysum[thread] += pysum[thread + offset];
+              pymin[thread] = RAJA_MIN(pymin[thread], pymin[thread + offset]);
+              pymax[thread] = RAJA_MAX(pymax[thread], pymax[thread + offset]);
+            }
+            ompx_sync_block_acq_rel();
+          }
+
+          if (thread == 0) {
+            RAJAPERF_ATOMIC_ADD_OMP(mem[0], pxsum[0]);
+            RAJAPERF_ATOMIC_MIN_OMP(mem[1], pxmin[0]);
+            RAJAPERF_ATOMIC_MAX_OMP(mem[2], pxmax[0]);
+
+            RAJAPERF_ATOMIC_ADD_OMP(mem[3], pysum[0]);
+            RAJAPERF_ATOMIC_MIN_OMP(mem[4], pymin[0]);
+            RAJAPERF_ATOMIC_MAX_OMP(mem[5], pymax[0]);
+          }
+        }
+
+        Real_type hmem[6];
+        getOpenMPDeviceData(hmem, mem, 6);
+        points.SetCenter(hmem[0]/points.N, hmem[3]/points.N);
+        points.SetXMin(hmem[1]);
+        points.SetXMax(hmem[2]);
+        points.SetYMin(hmem[4]);
+        points.SetYMax(hmem[5]);
+        m_points = points;
+        RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
+
+      }
+      stopTimer();
+
+      deallocData(getReductionDataSpace(vid), mem);
 
       break;
     }

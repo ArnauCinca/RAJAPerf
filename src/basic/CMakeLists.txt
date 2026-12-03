@@ -7,7 +7,7 @@
 # SPDX-License-Identifier: (BSD-3-Clause)
 ###############################################################################
 
-blt_add_library(
+rajaperf_add_library(
   NAME basic
   SOURCES ARRAY_OF_PTRS.cpp
           ARRAY_OF_PTRS-Seq.cpp
