@@ -139,6 +139,7 @@ void POLYBENCH_FDTD_2D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_2");
       const size_t grid_size2_x = RAJA_DIVIDE_CEILING_INT(ny, threads_per_team_x);
       const size_t grid_size2_y = RAJA_DIVIDE_CEILING_INT(nx, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size2_x * grid_size2_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(ey,hz) device( did )
@@ -154,11 +155,24 @@ void POLYBENCH_FDTD_2D::runOpenMPTargetVariant(VariantID vid)
           POLYBENCH_FDTD_2D_BODY2;
         }
       }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size2_x, grid_size2_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(ey,hz) device( did )
+      {
+        Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        if (j < ny && i >= 1 && i < nx) {
+          POLYBENCH_FDTD_2D_BODY2;
+        }
+      }
       RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_2");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_3");
       const size_t grid_size3_x = RAJA_DIVIDE_CEILING_INT(ny, threads_per_team_x);
       const size_t grid_size3_y = RAJA_DIVIDE_CEILING_INT(nx, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size3_x * grid_size3_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(ex,hz) device( did )
@@ -174,11 +188,24 @@ void POLYBENCH_FDTD_2D::runOpenMPTargetVariant(VariantID vid)
           POLYBENCH_FDTD_2D_BODY3;
         }
       }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size3_x, grid_size3_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(ex,hz) device( did )
+      {
+        Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        if (j >= 1 && j < ny && i < nx) {
+          POLYBENCH_FDTD_2D_BODY3;
+        }
+      }
       RP_CALI_SUBKERNEL_END("POLYBENCH_FDTD_2D_3");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_FDTD_2D_4");
       const size_t grid_size4_x = RAJA_DIVIDE_CEILING_INT(ny, threads_per_team_x);
       const size_t grid_size4_y = RAJA_DIVIDE_CEILING_INT(nx, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size4_x * grid_size4_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(ex,ey,hz) device( did )
@@ -190,6 +217,18 @@ void POLYBENCH_FDTD_2D::runOpenMPTargetVariant(VariantID vid)
         const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
         Index_type j = block_x * threads_per_team_x + thread_x;
         Index_type i = block_y * threads_per_team_y + thread_y;
+        if (j < ny - 1 && i < nx - 1) {
+          POLYBENCH_FDTD_2D_BODY4;
+        }
+      }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size4_x, grid_size4_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(ex,ey,hz) device( did )
+      {
+        Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
         if (j < ny - 1 && i < nx - 1) {
           POLYBENCH_FDTD_2D_BODY4;
         }

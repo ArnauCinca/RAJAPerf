@@ -114,6 +114,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
 
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(jend - jbeg, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(kend - kbeg, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(zadat, zbdat, zpdat, zqdat, zrdat, zmdat) device( did )
@@ -129,6 +130,18 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
           HYDRO_2D_BODY1;
         }
       }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(zadat, zbdat, zpdat, zqdat, zrdat, zmdat) device( did )
+      {
+        Index_type j = jbeg + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type k = kbeg + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        if (j < jend && k < kend) {
+          HYDRO_2D_BODY1;
+        }
+      }
       RP_CALI_SUBKERNEL_END("HYDRO_2D_1");
 
 
@@ -136,6 +149,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
 
       const size_t grid_size2_x = RAJA_DIVIDE_CEILING_INT(jend - jbeg, threads_per_team_x);
       const size_t grid_size2_y = RAJA_DIVIDE_CEILING_INT(kend - kbeg, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size2_x * grid_size2_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(zudat, zvdat, zadat, zbdat, zzdat, zrdat) device( did )
@@ -151,6 +165,18 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
           HYDRO_2D_BODY2;
         }
       }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size2_x, grid_size2_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(zudat, zvdat, zadat, zbdat, zzdat, zrdat) device( did )
+      {
+        Index_type j = jbeg + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type k = kbeg + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        if (j < jend && k < kend) {
+          HYDRO_2D_BODY2;
+        }
+      }
       RP_CALI_SUBKERNEL_END("HYDRO_2D_2");
 
 
@@ -158,6 +184,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
 
       const size_t grid_size3_x = RAJA_DIVIDE_CEILING_INT(jend - jbeg, threads_per_team_x);
       const size_t grid_size3_y = RAJA_DIVIDE_CEILING_INT(kend - kbeg, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size3_x * grid_size3_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(zroutdat, zzoutdat, zrdat, zudat, zzdat, zvdat) device( did )
@@ -169,6 +196,18 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
         const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
         Index_type j = jbeg + block_x * threads_per_team_x + thread_x;
         Index_type k = kbeg + block_y * threads_per_team_y + thread_y;
+        if (j < jend && k < kend) {
+          HYDRO_2D_BODY3;
+        }
+      }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size3_x, grid_size3_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(zroutdat, zzoutdat, zrdat, zudat, zzdat, zvdat) device( did )
+      {
+        Index_type j = jbeg + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type k = kbeg + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
         if (j < jend && k < kend) {
           HYDRO_2D_BODY3;
         }

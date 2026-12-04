@@ -42,6 +42,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_1");
       //#pragma omp target is_device_ptr(A,B) device( did )
       //#pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1)
+      /* Previous launch offset the first lane to the interior.
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team);
       #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
@@ -53,11 +54,26 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
           POLYBENCH_JACOBI_1D_BODY1;
         }
       }
+      */
+
+      // Match CUDA: launch over N and leave both boundary elements unchanged.
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              is_device_ptr(A,B) device( did )
+      #pragma omp parallel
+      {
+        Index_type i = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
+        if (i > 0 && i < N-1) {
+          POLYBENCH_JACOBI_1D_BODY1;
+        }
+      }
       RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_1");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_2");
       //#pragma omp target is_device_ptr(A,B) device( did )
       //#pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1)
+      /* Previous launch offset the first lane to the interior.
       const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team);
       #pragma omp target teams num_teams(dims(3): grid_size2, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
@@ -66,6 +82,20 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       {
         Index_type i = 1 + omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
         if (i < N-1) {
+          POLYBENCH_JACOBI_1D_BODY2;
+        }
+      }
+      */
+
+      // Match CUDA: launch over N and leave both boundary elements unchanged.
+      const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
+      #pragma omp target teams num_teams(dims(3): grid_size2, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              is_device_ptr(A,B) device( did )
+      #pragma omp parallel
+      {
+        Index_type i = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
+        if (i > 0 && i < N-1) {
           POLYBENCH_JACOBI_1D_BODY2;
         }
       }
@@ -81,6 +111,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_1");
+      /* Previous launch offset the first lane to the interior.
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
@@ -91,9 +122,23 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
           POLYBENCH_JACOBI_1D_BODY1;
         }
       }
+      */
+
+      // Match CUDA: launch over N and leave both boundary elements unchanged.
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(A,B) device( did )
+      {
+        Index_type i = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i > 0 && i < N-1) {
+          POLYBENCH_JACOBI_1D_BODY1;
+        }
+      }
       RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_1");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_2");
+      /* Previous launch offset the first lane to the interior.
       const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(grid_size2) \
               thread_limit(threads_per_team) \
@@ -101,6 +146,19 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       {
         Index_type i = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         if (i < N-1) {
+          POLYBENCH_JACOBI_1D_BODY2;
+        }
+      }
+      */
+
+      // Match CUDA: launch over N and leave both boundary elements unchanged.
+      const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size2) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(A,B) device( did )
+      {
+        Index_type i = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i > 0 && i < N-1) {
           POLYBENCH_JACOBI_1D_BODY2;
         }
       }

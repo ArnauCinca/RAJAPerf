@@ -80,6 +80,7 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(*num_m, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(*num_g, threads_per_team_y);
       const size_t grid_size_z = RAJA_DIVIDE_CEILING_INT(*num_z, threads_per_team_z);
+      /* Previous bare implementation using a flattened 3D launch.
       #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y * grid_size_z) \
               thread_limit(threads_per_team_x * threads_per_team_y * threads_per_team_z) \
               firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did )
@@ -94,6 +95,25 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
         RAJA::Index_type im = block_x * threads_per_team_x + thread_x;
         RAJA::Index_type ig = block_y * threads_per_team_y + thread_y;
         RAJA::Index_type iz = block_z * threads_per_team_z + thread_z;
+        if (im < *num_m && ig < *num_g && iz < *num_z) {
+          IZ z(iz);
+          IG g(ig);
+          IM m(im);
+          for (ID d(0); d < num_d; ++d ) {
+            LTIMES_BODY;
+          }
+        }
+      }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, grid_size_z) \
+              thread_limit(threads_per_team_x, threads_per_team_y, threads_per_team_z) \
+              firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did )
+      {
+        // Match ltimes_factorized's native CUDA block and thread coordinates.
+        RAJA::Index_type im = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        RAJA::Index_type ig = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        RAJA::Index_type iz = ompx_block_id_z() * ompx_block_dim_z() + ompx_thread_id_z();
         if (im < *num_m && ig < *num_g && iz < *num_z) {
           IZ z(iz);
           IG g(ig);

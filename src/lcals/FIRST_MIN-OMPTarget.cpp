@@ -16,6 +16,7 @@
 #include "common/OpenMPTargetDataUtils.hpp"
 
 #include <iostream>
+#include <vector>
 
 namespace rajaperf
 {
@@ -38,11 +39,17 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+    MyMinLoc* dminloc;
+    allocData(getReductionDataSpace(vid), dminloc, grid_size);
+    std::vector<MyMinLoc> mymin_block(grid_size);
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("FIRST_MIN_1");
+      /* Previous implementation using an OpenMP minloc reduction.
       #pragma omp declare reduction(minloc : MyMinLoc : \
                                     omp_out = MinLoc_compare(omp_out, omp_in))\
                                     initializer (omp_priv = omp_orig)
@@ -65,20 +72,79 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       }
 
       m_minloc = mymin.loc;
+      */
+
+      FIRST_MIN_MINLOC_INIT;
+      const MyMinLoc mininit = mymin;
+
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              dyn_groupprivate(fallback(abort): threads_per_team * sizeof(MyMinLoc)) \
+              firstprivate(mininit) is_device_ptr(x, dminloc) device( did )
+      #pragma omp parallel
+      {
+        MyMinLoc* minloc = static_cast<MyMinLoc*>(omp_get_dyn_gprivate_nofb_ptr());
+        const Index_type thread = omp_get_thread_num_dim(0);
+        const Index_type block = omp_get_team_num_dim(0);
+        const Index_type block_size = omp_get_num_threads_dim(0);
+        const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
+
+        minloc[thread] = mininit;
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          MyMinLoc& mymin = minloc[thread];
+          FIRST_MIN_BODY;
+        }
+        #pragma omp barrier
+
+        // CUDA's shared-memory tree, retaining the first location on ties.
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            const MyMinLoc other = minloc[thread + offset];
+            if (other.val < minloc[thread].val ||
+                (other.val == minloc[thread].val && other.loc < minloc[thread].loc)) {
+              minloc[thread] = other;
+            }
+          }
+          #pragma omp barrier
+        }
+
+        if (thread == 0) {
+          dminloc[block] = minloc[0];
+        }
+      }
+
+      // Match CUDA: copy one result per block and finish the reduction on host.
+      getOpenMPDeviceData(mymin_block.data(), dminloc, grid_size);
+      for (size_t block = 0; block < grid_size; ++block) {
+        const MyMinLoc other = mymin_block[block];
+        if (other.val < mymin.val ||
+            (other.val == mymin.val && other.loc < mymin.loc)) {
+          mymin = other;
+        }
+      }
+      m_minloc = mymin.loc;
       RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
 
     }
     stopTimer();
 
+    deallocData(getReductionDataSpace(vid), dminloc);
+
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
+    MyMinLoc* dminloc;
+    allocData(getReductionDataSpace(vid), dminloc, grid_size);
+    std::vector<MyMinLoc> mymin_block(grid_size);
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("FIRST_MIN_1");
+      /* Previous implementation using two launches with per-element global atomics.
       Real_type xmin = m_xmin_init;
 
       #pragma omp target teams ompx_bare num_teams(grid_size) \
@@ -104,10 +170,63 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       }
 
       m_minloc = minloc;
+      */
+
+      FIRST_MIN_MINLOC_INIT;
+      const MyMinLoc mininit = mymin;
+
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              ompx_dyn_cgroup_mem(threads_per_team * sizeof(MyMinLoc)) \
+              firstprivate(mininit) is_device_ptr(x, dminloc) device( did )
+      {
+        MyMinLoc* minloc = static_cast<MyMinLoc*>(llvm_omp_target_dynamic_shared_alloc());
+        const Index_type thread = ompx_thread_id_x();
+        const Index_type block = ompx_block_id_x();
+        const Index_type block_size = ompx_block_dim_x();
+        const Index_type grid_stride = ompx_grid_dim_x() * block_size;
+
+        minloc[thread] = mininit;
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          MyMinLoc& mymin = minloc[thread];
+          FIRST_MIN_BODY;
+        }
+        ompx_sync_block_acq_rel();
+
+        // CUDA's shared-memory tree, retaining the first location on ties.
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            const MyMinLoc other = minloc[thread + offset];
+            if (other.val < minloc[thread].val ||
+                (other.val == minloc[thread].val && other.loc < minloc[thread].loc)) {
+              minloc[thread] = other;
+            }
+          }
+          ompx_sync_block_acq_rel();
+        }
+
+        if (thread == 0) {
+          dminloc[block] = minloc[0];
+        }
+      }
+
+      // Match CUDA: copy one result per block and finish the reduction on host.
+      getOpenMPDeviceData(mymin_block.data(), dminloc, grid_size);
+      for (size_t block = 0; block < grid_size; ++block) {
+        const MyMinLoc other = mymin_block[block];
+        if (other.val < mymin.val ||
+            (other.val == mymin.val && other.loc < mymin.loc)) {
+          mymin = other;
+        }
+      }
+      m_minloc = mymin.loc;
       RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
 
     }
     stopTimer();
+
+    deallocData(getReductionDataSpace(vid), dminloc);
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 

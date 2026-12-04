@@ -28,6 +28,14 @@ namespace apps
   //
   const size_t threads_per_team = 256;
 
+namespace fir_omptarget
+{
+// Match CUDA's read-only device coefficient table, using the same initializer.
+#pragma omp declare target
+const FIR_COEFF;
+#pragma omp end declare target
+}
+
 #define FIR_DATA_SETUP_OMP_TARGET \
   Real_ptr coeff; \
   \
@@ -50,15 +58,18 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    /* Previous setup using a separate global-memory coefficient allocation.
     FIR_COEFF;
 
     FIR_DATA_SETUP_OMP_TARGET;
+    */
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("FIR_1");
+      /* Previous kernel reading the allocated coefficient array.
       //#pragma omp target teams distribute parallel for thread_limit(threads_per_team) is_device_ptr(in, out, coeff) device( did )
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
       #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
@@ -71,18 +82,35 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
           FIR_BODY;
         }
       }
+      */
+
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              is_device_ptr(in, out) device( did )
+      #pragma omp parallel
+      {
+        const Real_type* coeff = fir_omptarget::coeff_array;
+        const Index_type i = ibegin + omp_get_team_num_dim(0) * omp_get_num_threads_dim(0)
+                                   + omp_get_thread_num_dim(0);
+        if (i < iend) {
+          FIR_BODY;
+        }
+      }
       RP_CALI_SUBKERNEL_END("FIR_1");
 
     }
     stopTimer();
 
-    FIR_DATA_TEARDOWN_OMP_TARGET;
+    // Previous teardown: FIR_DATA_TEARDOWN_OMP_TARGET;
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
+    /* Previous setup using a separate global-memory coefficient allocation.
     FIR_COEFF;
 
     FIR_DATA_SETUP_OMP_TARGET;
+    */
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
@@ -90,6 +118,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
 
       RP_CALI_SUBKERNEL_BEGIN("FIR_1");
 
+      /* Previous kernel reading the allocated coefficient array.
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
@@ -100,12 +129,25 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
           FIR_BODY;
         }
       }
+      */
+
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              is_device_ptr(in, out) device( did )
+      {
+        const Real_type* coeff = fir_omptarget::coeff_array;
+        const Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        if (i < iend) {
+          FIR_BODY;
+        }
+      }
       RP_CALI_SUBKERNEL_END("FIR_1");
 
     }
     stopTimer();
 
-    FIR_DATA_TEARDOWN_OMP_TARGET;
+    // Previous teardown: FIR_DATA_TEARDOWN_OMP_TARGET;
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 

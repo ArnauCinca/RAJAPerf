@@ -117,6 +117,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_1");
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(A,B,E) device( did )
@@ -136,11 +137,28 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
           POLYBENCH_3MM_BODY3;
         }
       }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(A,B,E) device( did )
+      {
+        Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        if (j < nj && i < ni) {
+          POLYBENCH_3MM_BODY1;
+          for(Index_type k = 0; k < nk; k++) {
+            POLYBENCH_3MM_BODY2;
+          }
+          POLYBENCH_3MM_BODY3;
+        }
+      }
       RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_1");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_2");
       const size_t grid_size2_x = RAJA_DIVIDE_CEILING_INT(nl, threads_per_team_x);
       const size_t grid_size2_y = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size2_x * grid_size2_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(C,D,F) device( did )
@@ -160,11 +178,28 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
           POLYBENCH_3MM_BODY6;
         }
       }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size2_x, grid_size2_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(C,D,F) device( did )
+      {
+        Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type j = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        if (l < nl && j < nj) {
+          POLYBENCH_3MM_BODY4;
+          for(Index_type m = 0; m < nm; m++) {
+            POLYBENCH_3MM_BODY5;
+          }
+          POLYBENCH_3MM_BODY6;
+        }
+      }
       RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_2");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_3");
       const size_t grid_size3_x = RAJA_DIVIDE_CEILING_INT(nl, threads_per_team_x);
       const size_t grid_size3_y = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size3_x * grid_size3_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(E,F,G) device( did )
@@ -176,6 +211,22 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
         const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
         Index_type l = block_x * threads_per_team_x + thread_x;
         Index_type i = block_y * threads_per_team_y + thread_y;
+        if (l < nl && i < ni) {
+          POLYBENCH_3MM_BODY7;
+          for(Index_type j = 0; j < nj; j++) {
+            POLYBENCH_3MM_BODY8;
+          }
+          POLYBENCH_3MM_BODY9;
+        }
+      }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size3_x, grid_size3_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(E,F,G) device( did )
+      {
+        Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
         if (l < nl && i < ni) {
           POLYBENCH_3MM_BODY7;
           for(Index_type j = 0; j < nj; j++) {

@@ -176,7 +176,8 @@ void HISTOGRAM::runCudaVariantAtomicRuntime(VariantID vid)
     const Index_type max_shmem_per_block_in_bytes = func_attr.maxDynamicSharedSizeBytes;
     const Index_type max_shared_replication = max_shmem_per_block_in_bytes / sizeof(Data_type) / num_bins;
 
-    const Index_type shared_replication = RAJA::prev_pow2(std::min(preferred_shared_replication, max_shared_replication));
+    // const Index_type shared_replication = RAJA::prev_pow2(std::min(preferred_shared_replication, max_shared_replication));
+    const Index_type shared_replication = 1;
     const Index_type shmem = shared_replication * num_bins * sizeof(Data_type);
 
     const Index_type max_grid_size = RAJAPERF_CUDA_GET_MAX_BLOCKS(
@@ -184,7 +185,8 @@ void HISTOGRAM::runCudaVariantAtomicRuntime(VariantID vid)
     const Index_type normal_grid_size = RAJA_DIVIDE_CEILING_INT(iend, block_size);
     const Index_type grid_size = std::min(normal_grid_size, max_grid_size);
 
-    const Index_type global_replication = RAJA::next_pow2(std::min(preferred_global_replication, grid_size));
+    // const Index_type global_replication = RAJA::next_pow2(std::min(preferred_global_replication, grid_size));
+    const Index_type global_replication = 1;
 
     RAJAPERF_CUDA_REDUCER_SETUP(Data_ptr, counts, hcounts, num_bins, global_replication);
 
@@ -286,6 +288,7 @@ void HISTOGRAM::defineCudaVariantTunings()
 
         seq_for(gpu_mapping::reducer_helpers{}, [&](auto mapping_helper) {
 
+          /* Previous registration of configurable replication tunings.
           if (camp::size<cuda_atomic_global_replications_type>::value == 0 &&
               camp::size<cuda_atomic_shared_replications_type>::value == 0 ) {
 
@@ -323,7 +326,14 @@ void HISTOGRAM::defineCudaVariantTunings()
             }
 
           });
+          */
 
+          // Register only replication-one atomic tunings.
+          addVariantTuning<&HISTOGRAM::runCudaVariantAtomicRuntime<
+                               decltype(block_size)::value, 1, 1,
+                               decltype(mapping_helper)>>(
+              vid, "atomic_"+decltype(mapping_helper)::get_name()+"_"+
+                   std::to_string(block_size));
         });
 
       }

@@ -74,6 +74,7 @@ void POLYBENCH_GEMM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_GEMM_1");
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(A,B,C) device( did )
@@ -85,6 +86,23 @@ void POLYBENCH_GEMM::runOpenMPTargetVariant(VariantID vid)
         const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
         Index_type j = block_x * threads_per_team_x + thread_x;
         Index_type i = block_y * threads_per_team_y + thread_y;
+        if (j < nj && i < ni) {
+          POLYBENCH_GEMM_BODY1;
+          POLYBENCH_GEMM_BODY2;
+          for (Index_type k = 0; k < nk; ++k ) {
+             POLYBENCH_GEMM_BODY3;
+          }
+          POLYBENCH_GEMM_BODY4;
+        }
+      }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(A,B,C) device( did )
+      {
+        Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
         if (j < nj && i < ni) {
           POLYBENCH_GEMM_BODY1;
           POLYBENCH_GEMM_BODY2;

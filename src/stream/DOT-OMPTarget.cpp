@@ -39,11 +39,19 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
 
     case Base_OpenMPTarget : {
 
+      Real_ptr dprod;
+      allocData(getReductionDataSpace(vid), dprod, 1);
+      const Real_type dot_init = m_dot_init;
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("DOT_1");
+        initOpenMPDeviceData(dprod, &dot_init, 1);
+
+        /* Previous implementation using OpenMP reductions.
         Real_type dot = m_dot_init;
 
         //#pragma omp target is_device_ptr(a, b) device( did ) map(tofrom:dot)
@@ -66,21 +74,69 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
         }
 
         m_dot += dot;
+        */
+
+        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+                thread_limit(dims(3): threads_per_team, 1, 1) \
+                dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
+                is_device_ptr(a, b, dprod) device( did )
+        #pragma omp parallel
+        {
+          Real_ptr pdot = static_cast<Real_ptr>(omp_get_dyn_gprivate_nofb_ptr());
+          const Index_type thread = omp_get_thread_num_dim(0);
+          const Index_type block = omp_get_team_num_dim(0);
+          const Index_type block_size = omp_get_num_threads_dim(0);
+          const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
+
+          // Match CUDA's shared-memory tree and one atomic per block.
+          // The initial value is already in dprod; each lane starts at zero.
+          pdot[thread] = Real_type(0);
+          for (Index_type i = ibegin + block * block_size + thread;
+               i < iend; i += grid_stride) {
+            pdot[thread] += a[i] * b[i];
+          }
+          #pragma omp barrier
+
+          for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+            if (thread < offset) {
+              pdot[thread] += pdot[thread + offset];
+            }
+            #pragma omp barrier
+          }
+
+          if (thread == 0) {
+            RAJAPERF_ATOMIC_ADD_OMP(*dprod, pdot[0]);
+          }
+        }
+
+        Real_type dot_final;
+        getOpenMPDeviceData(&dot_final, dprod, 1);
+        m_dot += dot_final;
         RP_CALI_SUBKERNEL_END("DOT_1");
 
       }
       stopTimer();
+
+      deallocData(getReductionDataSpace(vid), dprod);
 
       break;
     }
 
     case Base_OpenMPTarget_Bare : {
 
+      Real_ptr dprod;
+      allocData(getReductionDataSpace(vid), dprod, 1);
+      const Real_type dot_init = m_dot_init;
+      const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("DOT_1");
+        initOpenMPDeviceData(dprod, &dot_init, 1);
+
+        /* Previous implementation using per-element global atomics.
         Real_type dot = m_dot_init;
         const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend, threads_per_team);
         #pragma omp target teams ompx_bare num_teams(grid_size) thread_limit(threads_per_team) \
@@ -92,10 +148,49 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
         }
 
         m_dot += dot;
+        */
+
+        #pragma omp target teams ompx_bare num_teams(grid_size) \
+                thread_limit(threads_per_team) \
+                ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
+                is_device_ptr(a, b, dprod) device( did )
+        {
+          Real_ptr pdot = static_cast<Real_ptr>(llvm_omp_target_dynamic_shared_alloc());
+          const Index_type thread = ompx_thread_id_x();
+          const Index_type block = ompx_block_id_x();
+          const Index_type block_size = ompx_block_dim_x();
+          const Index_type grid_stride = ompx_grid_dim_x() * block_size;
+
+          // Match CUDA's shared-memory tree and one atomic per block.
+          // The initial value is already in dprod; each lane starts at zero.
+          pdot[thread] = Real_type(0);
+          for (Index_type i = ibegin + block * block_size + thread;
+               i < iend; i += grid_stride) {
+            pdot[thread] += a[i] * b[i];
+          }
+          ompx_sync_block_acq_rel();
+
+          for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+            if (thread < offset) {
+              pdot[thread] += pdot[thread + offset];
+            }
+            ompx_sync_block_acq_rel();
+          }
+
+          if (thread == 0) {
+            RAJAPERF_ATOMIC_ADD_OMP(*dprod, pdot[0]);
+          }
+        }
+
+        Real_type dot_final;
+        getOpenMPDeviceData(&dot_final, dprod, 1);
+        m_dot += dot_final;
         RP_CALI_SUBKERNEL_END("DOT_1");
 
       }
       stopTimer();
+
+      deallocData(getReductionDataSpace(vid), dprod);
 
       break;
     }

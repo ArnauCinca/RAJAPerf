@@ -76,6 +76,7 @@ void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(num_m, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(num_g, threads_per_team_y);
       const size_t grid_size_z = RAJA_DIVIDE_CEILING_INT(num_z, threads_per_team_z);
+      /* Previous bare implementation using a flattened 3D launch.
       #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y * grid_size_z) \
               thread_limit(threads_per_team_x * threads_per_team_y * threads_per_team_z) \
               is_device_ptr(phidat, elldat, psidat) device( did )
@@ -90,6 +91,22 @@ void LTIMES_NOVIEW::runOpenMPTargetVariant(VariantID vid)
         Index_type m = block_x * threads_per_team_x + thread_x;
         Index_type g = block_y * threads_per_team_y + thread_y;
         Index_type z = block_z * threads_per_team_z + thread_z;
+        if (m < num_m && g < num_g && z < num_z) {
+          for (Index_type d = 0; d < num_d; ++d ) {
+            LTIMES_NOVIEW_BODY;
+          }
+        }
+      }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, grid_size_z) \
+              thread_limit(threads_per_team_x, threads_per_team_y, threads_per_team_z) \
+              is_device_ptr(phidat, elldat, psidat) device( did )
+      {
+        // Match ltimes_factorized's native CUDA block and thread coordinates.
+        Index_type m = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type g = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        Index_type z = ompx_block_id_z() * ompx_block_dim_z() + ompx_thread_id_z();
         if (m < num_m && g < num_g && z < num_z) {
           for (Index_type d = 0; d < num_d; ++d ) {
             LTIMES_NOVIEW_BODY;

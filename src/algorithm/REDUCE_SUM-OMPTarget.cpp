@@ -38,11 +38,19 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    Real_ptr sum;
+    allocData(getReductionDataSpace(vid), sum, 1);
+    const Real_type sum_init = m_sum_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
+      initOpenMPDeviceData(sum, &sum_init, 1);
+
+      /* Previous implementation using OpenMP reductions.
       Real_type sum = m_sum_init;
 
       //#pragma omp target is_device_ptr(x) device( did ) map(tofrom:sum)
@@ -61,18 +69,64 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
       }
 
       m_sum = sum;
+      */
+
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+              thread_limit(dims(3): threads_per_team, 1, 1) \
+              dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
+              is_device_ptr(x, sum) device( did )
+      #pragma omp parallel
+      {
+        Real_ptr psum = static_cast<Real_ptr>(omp_get_dyn_gprivate_nofb_ptr());
+        const Index_type thread = omp_get_thread_num_dim(0);
+        const Index_type block = omp_get_team_num_dim(0);
+        const Index_type block_size = omp_get_num_threads_dim(0);
+        const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
+
+        // Match reduce_sum's shared-memory tree and one atomic per block.
+        // The initial value is already in the global result; lanes start at zero.
+        psum[thread] = Real_type(0);
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          psum[thread] += x[i];
+        }
+        #pragma omp barrier
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+          }
+          #pragma omp barrier
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(*sum, psum[0]);
+        }
+      }
+
+      getOpenMPDeviceData(&m_sum, sum, 1);
       RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
 
     }
     stopTimer();
 
+    deallocData(getReductionDataSpace(vid), sum);
+
   } else if ( vid == Base_OpenMPTarget_Bare ) {
+
+    Real_ptr sum;
+    allocData(getReductionDataSpace(vid), sum, 1);
+    const Real_type sum_init = m_sum_init;
+    const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
+      initOpenMPDeviceData(sum, &sum_init, 1);
+
+      /* Previous implementation using per-element global atomics.
       Real_type sum = m_sum_init;
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(grid_size) \
@@ -86,10 +140,47 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
       }
 
       m_sum = sum;
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size) \
+              thread_limit(threads_per_team) \
+              ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
+              is_device_ptr(x, sum) device( did )
+      {
+        Real_ptr psum = static_cast<Real_ptr>(llvm_omp_target_dynamic_shared_alloc());
+        const Index_type thread = ompx_thread_id_x();
+        const Index_type block = ompx_block_id_x();
+        const Index_type block_size = ompx_block_dim_x();
+        const Index_type grid_stride = ompx_grid_dim_x() * block_size;
+
+        // Match reduce_sum's shared-memory tree and one atomic per block.
+        // The initial value is already in the global result; lanes start at zero.
+        psum[thread] = Real_type(0);
+        for (Index_type i = ibegin + block * block_size + thread;
+             i < iend; i += grid_stride) {
+          psum[thread] += x[i];
+        }
+        ompx_sync_block_acq_rel();
+
+        for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
+          if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+          }
+          ompx_sync_block_acq_rel();
+        }
+
+        if (thread == 0) {
+          RAJAPERF_ATOMIC_ADD_OMP(*sum, psum[0]);
+        }
+      }
+
+      getOpenMPDeviceData(&m_sum, sum, 1);
       RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
 
     }
     stopTimer();
+
+    deallocData(getReductionDataSpace(vid), sum);
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 

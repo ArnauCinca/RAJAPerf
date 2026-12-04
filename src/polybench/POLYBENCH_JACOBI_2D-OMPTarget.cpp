@@ -87,6 +87,7 @@ void POLYBENCH_JACOBI_2D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_2D_1");
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size_x * grid_size_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(A,B) device( did )
@@ -102,11 +103,24 @@ void POLYBENCH_JACOBI_2D::runOpenMPTargetVariant(VariantID vid)
           POLYBENCH_JACOBI_2D_BODY1;
         }
       }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(A,B) device( did )
+      {
+        Index_type j = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = 1 + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        if (j < N-1 && i < N-1) {
+          POLYBENCH_JACOBI_2D_BODY1;
+        }
+      }
       RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_2D_1");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_2D_2");
       const size_t grid_size2_x = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team_x);
       const size_t grid_size2_y = RAJA_DIVIDE_CEILING_INT(N-2, threads_per_team_y);
+      /* Previous bare implementation using a flattened launch.
       #pragma omp target teams ompx_bare num_teams(grid_size2_x * grid_size2_y) \
               thread_limit(threads_per_team_x * threads_per_team_y) \
               is_device_ptr(A,B) device( did )
@@ -118,6 +132,18 @@ void POLYBENCH_JACOBI_2D::runOpenMPTargetVariant(VariantID vid)
         const Index_type thread_y = ompx_thread_id_x() / threads_per_team_x;
         Index_type j = 1 + block_x * threads_per_team_x + thread_x;
         Index_type i = 1 + block_y * threads_per_team_y + thread_y;
+        if (j < N-1 && i < N-1) {
+          POLYBENCH_JACOBI_2D_BODY2;
+        }
+      }
+      */
+
+      #pragma omp target teams ompx_bare num_teams(grid_size2_x, grid_size2_y, 1) \
+              thread_limit(threads_per_team_x, threads_per_team_y, 1) \
+              is_device_ptr(A,B) device( did )
+      {
+        Index_type j = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = 1 + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
         if (j < N-1 && i < N-1) {
           POLYBENCH_JACOBI_2D_BODY2;
         }
