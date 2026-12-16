@@ -152,7 +152,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       {
         Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         if (i < iend) {
-          #pragma omp atomic compare
+          #pragma omp atomic compare memscope(device)
           if (x[i] < xmin) { xmin = x[i]; }
         }
       }
@@ -164,7 +164,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       {
         Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         if (i < iend && x[i] == xmin) {
-          #pragma omp atomic compare
+          #pragma omp atomic compare memscope(device)
           if (i < minloc) { minloc = i; }
         }
       }

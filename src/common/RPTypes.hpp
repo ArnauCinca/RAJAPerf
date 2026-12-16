@@ -179,19 +179,27 @@ using Complex_ptr = Complex_type*;
 #define RAJAPERF_ATOMIC_ADD_SEQ(lhs, rhs) \
       (lhs) += (rhs)
 
-      //RAJAPERF_PRAGMA(omp atomic memscope(cgroup))
-      //RAJAPERF_PRAGMA(omp atomic compare memscope(cgroup))
-
 #define RAJAPERF_ATOMIC_ADD_OMP(lhs, rhs) \
-      RAJAPERF_PRAGMA(omp atomic) \
+      RAJAPERF_PRAGMA(omp atomic memscope(device)) \
       (lhs) += (rhs)
 
+#if defined(__AMDGCN__) && defined(__MEMORY_SCOPE_DEVICE)
+// These reduction outputs are device-local and copied back after the kernel.
+// Scoped builtins let AMDGPU use native min/max instead of CAS retry loops.
 #define RAJAPERF_ATOMIC_MIN_OMP(lhs, rhs) \
-      RAJAPERF_PRAGMA(omp atomic compare) \
+      (void)__scoped_atomic_fetch_min(&(lhs), (rhs), \
+                                     __ATOMIC_RELAXED, __MEMORY_SCOPE_DEVICE)
+#define RAJAPERF_ATOMIC_MAX_OMP(lhs, rhs) \
+      (void)__scoped_atomic_fetch_max(&(lhs), (rhs), \
+                                     __ATOMIC_RELAXED, __MEMORY_SCOPE_DEVICE)
+#else
+#define RAJAPERF_ATOMIC_MIN_OMP(lhs, rhs) \
+      RAJAPERF_PRAGMA(omp atomic compare memscope(device)) \
       if ((rhs) < (lhs)) { (lhs) = (rhs); }
 #define RAJAPERF_ATOMIC_MAX_OMP(lhs, rhs) \
-      RAJAPERF_PRAGMA(omp atomic compare) \
+      RAJAPERF_PRAGMA(omp atomic compare memscope(device)) \
       if ((rhs) > (lhs)) { (lhs) = (rhs); }
+#endif
 
 #define RAJAPERF_ATOMIC_ADD_CUDA(lhs, rhs) \
       ::atomicAdd(&(lhs), (rhs))

@@ -74,6 +74,10 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
     Real_ptr sumx;
     allocData(getReductionDataSpace(vid), sumx, 1);
     const Real_type sumx_init = m_sumx_init;
+    // Previous grid capped at 1056 teams:
+    // const size_t grid_size = getOpenMPTargetReductionGridSize(
+    //     iend - ibegin, threads_per_team);
+    // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
@@ -106,8 +110,22 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
         }
         #pragma omp barrier
 
+        /* Previous runtime-sized reduction tree.
         for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
           if (thread < offset) {
+            psumx[thread] += psumx[thread + offset];
+          }
+          #pragma omp barrier
+        }
+        */
+        // ompTargetReduceBlock<false>(
+        // thread, block_size, OpenMPTargetSumCombine<Real_type>{psumx});
+
+        // CUDA uses the same eight stages for its 256-thread block.
+        // Guard the partner if OpenMP supplies fewer than 256 threads.
+        #pragma unroll
+        for (Index_type offset = threads_per_team / 2; offset > 0; offset /= 2) {
+          if (thread < offset && thread + offset < block_size) {
             psumx[thread] += psumx[thread + offset];
           }
           #pragma omp barrier
@@ -133,6 +151,10 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
     Real_ptr sumx;
     allocData(getReductionDataSpace(vid), sumx, 1);
     const Real_type sumx_init = m_sumx_init;
+    // Previous grid capped at 1056 teams:
+    // const size_t grid_size = getOpenMPTargetReductionGridSize(
+    //     iend - ibegin, threads_per_team);
+    // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
@@ -164,8 +186,22 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
         }
         ompx_sync_block_acq_rel();
 
+        /* Previous runtime-sized reduction tree.
         for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
           if (thread < offset) {
+            psumx[thread] += psumx[thread + offset];
+          }
+          ompx_sync_block_acq_rel();
+        }
+        */
+        // ompTargetReduceBlock<true>(
+        // thread, block_size, OpenMPTargetSumCombine<Real_type>{psumx});
+
+        // CUDA uses the same eight stages for its 256-thread block.
+        // Guard the partner if OpenMP supplies fewer than 256 threads.
+        #pragma unroll
+        for (Index_type offset = threads_per_team / 2; offset > 0; offset /= 2) {
+          if (thread < offset && thread + offset < block_size) {
             psumx[thread] += psumx[thread + offset];
           }
           ompx_sync_block_acq_rel();

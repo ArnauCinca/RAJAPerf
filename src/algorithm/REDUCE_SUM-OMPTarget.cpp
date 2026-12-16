@@ -84,16 +84,32 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
         const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
 
         // Match reduce_sum's shared-memory tree and one atomic per block.
-        // The initial value is already in the global result; lanes start at zero.
-        psum[thread] = Real_type(0);
+        // Previous lane initialization:
+        // psum[thread] = Real_type(0);
+        // Match CUDA's lane initialization (m_sum_init is zero).
+        psum[thread] = sum_init;
         for (Index_type i = ibegin + block * block_size + thread;
              i < iend; i += grid_stride) {
           psum[thread] += x[i];
         }
         #pragma omp barrier
 
+        /* Previous runtime-sized reduction tree.
         for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
           if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+          }
+          #pragma omp barrier
+        }
+        */
+        // ompTargetReduceBlock<false>(
+        // thread, block_size, OpenMPTargetSumCombine<Real_type>{psum});
+
+        // CUDA uses the same eight stages for its 256-thread block.
+        // Guard the partner if OpenMP supplies fewer than 256 threads.
+        #pragma unroll
+        for (Index_type offset = threads_per_team / 2; offset > 0; offset /= 2) {
+          if (thread < offset && thread + offset < block_size) {
             psum[thread] += psum[thread + offset];
           }
           #pragma omp barrier
@@ -117,6 +133,10 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
     Real_ptr sum;
     allocData(getReductionDataSpace(vid), sum, 1);
     const Real_type sum_init = m_sum_init;
+    // Previous grid capped at 1056 teams:
+    // const size_t grid_size = getOpenMPTargetReductionGridSize(
+    //     iend - ibegin, threads_per_team);
+    // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
@@ -154,16 +174,32 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
         const Index_type grid_stride = ompx_grid_dim_x() * block_size;
 
         // Match reduce_sum's shared-memory tree and one atomic per block.
-        // The initial value is already in the global result; lanes start at zero.
-        psum[thread] = Real_type(0);
+        // Previous lane initialization:
+        // psum[thread] = Real_type(0);
+        // Match CUDA's lane initialization (m_sum_init is zero).
+        psum[thread] = sum_init;
         for (Index_type i = ibegin + block * block_size + thread;
              i < iend; i += grid_stride) {
           psum[thread] += x[i];
         }
         ompx_sync_block_acq_rel();
 
+        /* Previous runtime-sized reduction tree.
         for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
           if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+          }
+          ompx_sync_block_acq_rel();
+        }
+        */
+        // ompTargetReduceBlock<true>(
+        // thread, block_size, OpenMPTargetSumCombine<Real_type>{psum});
+
+        // CUDA uses the same eight stages for its 256-thread block.
+        // Guard the partner if OpenMP supplies fewer than 256 threads.
+        #pragma unroll
+        for (Index_type offset = threads_per_team / 2; offset > 0; offset /= 2) {
+          if (thread < offset && thread + offset < block_size) {
             psum[thread] += psum[thread + offset];
           }
           ompx_sync_block_acq_rel();

@@ -90,6 +90,8 @@ void POLYBENCH_ADI::runOpenMPTargetVariant(VariantID vid)
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
+    // Bare launches use the exact thread_limit dimensions, as CUDA does.
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -100,7 +102,8 @@ void POLYBENCH_ADI::runOpenMPTargetVariant(VariantID vid)
               thread_limit(threads_per_team) \
               is_device_ptr(P,Q,U,V) device( did )
       {
-        Index_type i = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        // Index_type i = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = 1 + ompx_block_id_x() * static_cast<Index_type>(threads_per_team) + ompx_thread_id_x();
         if (i < n-1) {
           POLYBENCH_ADI_BODY2;
           for (Index_type j = 1; j < n-1; ++j) {
@@ -120,7 +123,8 @@ void POLYBENCH_ADI::runOpenMPTargetVariant(VariantID vid)
               thread_limit(threads_per_team) \
               is_device_ptr(P,Q,U,V) device( did )
       {
-        Index_type i = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        // Index_type i = 1 + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type i = 1 + ompx_block_id_x() * static_cast<Index_type>(threads_per_team) + ompx_thread_id_x();
         if (i < n-1) {
           POLYBENCH_ADI_BODY6;
           for (Index_type j = 1; j < n-1; ++j) {

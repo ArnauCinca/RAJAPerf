@@ -122,8 +122,9 @@ private:
   using cuda_atomic_global_replications_type = integer::make_atomic_replication_list_type<0>; // default list is empty
   using cuda_atomic_shared_replications_type = integer::make_atomic_replication_list_type<0>; // default list is empty
 
-  static const size_t default_hip_atomic_global_replication = 32;
-  static const size_t default_hip_atomic_shared_replication = 4;
+  // Match the single shared/global bin copies in the OpenMP target variants.
+  static const size_t default_hip_atomic_global_replication = 1;
+  static const size_t default_hip_atomic_shared_replication = 1;
   using hip_atomic_global_replications_type = integer::make_atomic_replication_list_type<0>; // default list is empty
   using hip_atomic_shared_replications_type = integer::make_atomic_replication_list_type<0>; // default list is empty
 

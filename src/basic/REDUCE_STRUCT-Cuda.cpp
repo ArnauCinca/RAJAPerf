@@ -93,7 +93,7 @@ __global__ void reduce_struct(Real_ptr x, Real_ptr y,
     RAJAPERF_ATOMIC_MIN_RAJA_CUDA( *xmin, pxmin[ 0 ] );
     RAJAPERF_ATOMIC_MAX_RAJA_CUDA( *xmax, pxmax[ 0 ] );
 
-    RAJAPERF_ATOMIC_ADD_CUDA( *xsum, pysum[ 0 ] );
+    RAJAPERF_ATOMIC_ADD_CUDA( *ysum, pysum[ 0 ] );
     RAJAPERF_ATOMIC_MIN_RAJA_CUDA( *ymin, pymin[ 0 ] );
     RAJAPERF_ATOMIC_MAX_RAJA_CUDA( *ymax, pymax[ 0 ] );
   }
@@ -299,6 +299,11 @@ void REDUCE_STRUCT::defineCudaVariantTunings()
         seq_for(gpu_mapping::reducer_helpers{}, [&](auto mapping_helper) {
 
           if ( vid == Base_CUDA ) {
+
+            // Match the full direct grid used by OpenMP MD and BARE.
+            if constexpr (!decltype(mapping_helper)::direct) {
+              return;
+            }
 
             auto algorithm_helper = gpu_algorithm::block_atomic_helper{};
 

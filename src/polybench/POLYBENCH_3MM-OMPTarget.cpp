@@ -110,6 +110,8 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
+    // Bare launches use the exact thread_limit dimensions, as CUDA does.
+
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -143,8 +145,10 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
               is_device_ptr(A,B,E) device( did )
       {
-        Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
-        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        // Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type j = ompx_block_id_x() * static_cast<Index_type>(threads_per_team_x) + ompx_thread_id_x();
+        // Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        Index_type i = ompx_block_id_y() * static_cast<Index_type>(threads_per_team_y) + ompx_thread_id_y();
         if (j < nj && i < ni) {
           POLYBENCH_3MM_BODY1;
           for(Index_type k = 0; k < nk; k++) {
@@ -184,8 +188,10 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
               is_device_ptr(C,D,F) device( did )
       {
-        Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
-        Index_type j = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        // Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type l = ompx_block_id_x() * static_cast<Index_type>(threads_per_team_x) + ompx_thread_id_x();
+        // Index_type j = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        Index_type j = ompx_block_id_y() * static_cast<Index_type>(threads_per_team_y) + ompx_thread_id_y();
         if (l < nl && j < nj) {
           POLYBENCH_3MM_BODY4;
           for(Index_type m = 0; m < nm; m++) {
@@ -225,8 +231,10 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
               is_device_ptr(E,F,G) device( did )
       {
-        Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
-        Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        // Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
+        Index_type l = ompx_block_id_x() * static_cast<Index_type>(threads_per_team_x) + ompx_thread_id_x();
+        // Index_type i = ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
+        Index_type i = ompx_block_id_y() * static_cast<Index_type>(threads_per_team_y) + ompx_thread_id_y();
         if (l < nl && i < ni) {
           POLYBENCH_3MM_BODY7;
           for(Index_type j = 0; j < nj; j++) {

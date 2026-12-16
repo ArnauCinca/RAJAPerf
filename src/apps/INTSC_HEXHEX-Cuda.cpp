@@ -53,6 +53,7 @@ __global__ void intsc_hexhex
 
 
 template < Size_type block_size >
+__launch_bounds__(block_size)
 __global__ void intsc_hexhex_fixup_vv_64to72
     ( Real_ptr const vv_int,   // [8*intsc blks] blocked volumes, moments
       Size_type const n_szpairs,  // number of subzone pairs

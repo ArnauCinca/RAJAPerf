@@ -27,6 +27,38 @@ namespace basic
   //
   const size_t threads_per_team = 256;
 
+#pragma omp declare target
+template <bool is_min>
+inline void reduce_struct_atomic_minmax(Real_ptr acc, Real_type value)
+{
+#if defined(__NVPTX__)
+  // Match CUDA's short-circuiting CAS for this benchmark's finite extrema.
+  Real_type observed;
+  #pragma omp atomic read relaxed memscope(device)
+  observed = *acc;
+
+  while (is_min ? value < observed : value > observed) {
+    const Real_type expected = observed;
+    #pragma omp atomic compare capture relaxed memscope(device)
+    {
+      observed = *acc;
+      if (*acc == expected) { *acc = value; }
+    }
+    if (observed == expected) {
+      break;
+    }
+    // A competing update may have made this candidate unnecessary.
+  }
+#else
+  if constexpr (is_min) {
+    RAJAPERF_ATOMIC_MIN_OMP(*acc, value);
+  } else {
+    RAJAPERF_ATOMIC_MAX_OMP(*acc, value);
+  }
+#endif
+}
+#pragma omp end declare target
+
 
 void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 {
@@ -163,12 +195,12 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
           if (thread == 0) {
             RAJAPERF_ATOMIC_ADD_OMP(mem[0], pxsum[0]);
-            RAJAPERF_ATOMIC_MIN_OMP(mem[1], pxmin[0]);
-            RAJAPERF_ATOMIC_MAX_OMP(mem[2], pxmax[0]);
+            reduce_struct_atomic_minmax<true>(mem + 1, pxmin[0]);
+            reduce_struct_atomic_minmax<false>(mem + 2, pxmax[0]);
 
             RAJAPERF_ATOMIC_ADD_OMP(mem[3], pysum[0]);
-            RAJAPERF_ATOMIC_MIN_OMP(mem[4], pymin[0]);
-            RAJAPERF_ATOMIC_MAX_OMP(mem[5], pymax[0]);
+            reduce_struct_atomic_minmax<true>(mem + 4, pymin[0]);
+            reduce_struct_atomic_minmax<false>(mem + 5, pymax[0]);
           }
         }
 
@@ -262,12 +294,12 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
           if (thread == 0) {
             RAJAPERF_ATOMIC_ADD_OMP(mem[0], pxsum[0]);
-            RAJAPERF_ATOMIC_MIN_OMP(mem[1], pxmin[0]);
-            RAJAPERF_ATOMIC_MAX_OMP(mem[2], pxmax[0]);
+            reduce_struct_atomic_minmax<true>(mem + 1, pxmin[0]);
+            reduce_struct_atomic_minmax<false>(mem + 2, pxmax[0]);
 
             RAJAPERF_ATOMIC_ADD_OMP(mem[3], pysum[0]);
-            RAJAPERF_ATOMIC_MIN_OMP(mem[4], pymin[0]);
-            RAJAPERF_ATOMIC_MAX_OMP(mem[5], pymax[0]);
+            reduce_struct_atomic_minmax<true>(mem + 4, pymin[0]);
+            reduce_struct_atomic_minmax<false>(mem + 5, pymax[0]);
           }
         }
 

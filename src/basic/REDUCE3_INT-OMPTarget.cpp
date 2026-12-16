@@ -79,6 +79,10 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
     const Int_type vsum_init = m_vsum_init;
     const Int_type vmin_init = m_vmin_init;
     const Int_type vmax_init = m_vmax_init;
+    // Previous grid capped at 1056 teams:
+    // const size_t grid_size = getOpenMPTargetReductionGridSize(
+    //     iend - ibegin, threads_per_team);
+    // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
@@ -103,8 +107,10 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
         const Index_type grid_stride = omp_get_num_teams_dim(0) * block_size;
 
         // Match reduce3int's three shared arrays and reduction tree.
-        Int_ptr pmin = psum + block_size;
-        Int_ptr pmax = psum + 2 * block_size;
+        // Int_ptr pmin = psum + block_size;
+        Int_ptr pmin = psum + threads_per_team;
+        // Int_ptr pmax = psum + 2 * block_size;
+        Int_ptr pmax = psum + 2 * threads_per_team;
 
         psum[thread] = vsum_init;
         pmin[thread] = vmin_init;
@@ -118,8 +124,24 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
         }
         #pragma omp barrier
 
+        /* Previous runtime-sized reduction tree.
         for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
           if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+            pmin[thread] = RAJA_MIN(pmin[thread], pmin[thread + offset]);
+            pmax[thread] = RAJA_MAX(pmax[thread], pmax[thread + offset]);
+          }
+          #pragma omp barrier
+        }
+        */
+        // ompTargetReduceBlock<false>(
+        // thread, block_size, OpenMPTargetIntSumMinMaxCombine{psum, pmin, pmax});
+
+        // CUDA uses the same eight stages for its 256-thread block.
+        // Guard the partner if OpenMP supplies fewer than 256 threads.
+        #pragma unroll
+        for (Index_type offset = threads_per_team / 2; offset > 0; offset /= 2) {
+          if (thread < offset && thread + offset < block_size) {
             psum[thread] += psum[thread + offset];
             pmin[thread] = RAJA_MIN(pmin[thread], pmin[thread + offset]);
             pmax[thread] = RAJA_MAX(pmax[thread], pmax[thread + offset]);
@@ -153,6 +175,10 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
     const Int_type vsum_init = m_vsum_init;
     const Int_type vmin_init = m_vmin_init;
     const Int_type vmax_init = m_vmax_init;
+    // Previous grid capped at 1056 teams:
+    // const size_t grid_size = getOpenMPTargetReductionGridSize(
+    //     iend - ibegin, threads_per_team);
+    // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
     startTimer();
@@ -176,8 +202,10 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
         const Index_type grid_stride = ompx_grid_dim_x() * block_size;
 
         // Match reduce3int's three shared arrays and reduction tree.
-        Int_ptr pmin = psum + block_size;
-        Int_ptr pmax = psum + 2 * block_size;
+        // Int_ptr pmin = psum + block_size;
+        Int_ptr pmin = psum + threads_per_team;
+        // Int_ptr pmax = psum + 2 * block_size;
+        Int_ptr pmax = psum + 2 * threads_per_team;
 
         psum[thread] = vsum_init;
         pmin[thread] = vmin_init;
@@ -191,8 +219,24 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
         }
         ompx_sync_block_acq_rel();
 
+        /* Previous runtime-sized reduction tree.
         for (Index_type offset = block_size / 2; offset > 0; offset /= 2) {
           if (thread < offset) {
+            psum[thread] += psum[thread + offset];
+            pmin[thread] = RAJA_MIN(pmin[thread], pmin[thread + offset]);
+            pmax[thread] = RAJA_MAX(pmax[thread], pmax[thread + offset]);
+          }
+          ompx_sync_block_acq_rel();
+        }
+        */
+        // ompTargetReduceBlock<true>(
+        // thread, block_size, OpenMPTargetIntSumMinMaxCombine{psum, pmin, pmax});
+
+        // CUDA uses the same eight stages for its 256-thread block.
+        // Guard the partner if OpenMP supplies fewer than 256 threads.
+        #pragma unroll
+        for (Index_type offset = threads_per_team / 2; offset > 0; offset /= 2) {
+          if (thread < offset && thread + offset < block_size) {
             psum[thread] += psum[thread + offset];
             pmin[thread] = RAJA_MIN(pmin[thread], pmin[thread + offset]);
             pmax[thread] = RAJA_MAX(pmax[thread], pmax[thread + offset]);

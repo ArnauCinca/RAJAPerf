@@ -50,6 +50,8 @@ namespace apps
                static_cast<size_t>(RAJA_DIVIDE_CEILING_INT(num_z, zgm_z_block_sz)));
 
 
+template < size_t block_size >
+__launch_bounds__(block_size)
 __global__ void ltimes_noview_block_moments(Real_ptr phidat, Real_ptr elldat, Real_ptr psidat,
                               Index_type num_d,
                               Index_type num_m, Index_type num_g, Index_type num_z)
@@ -85,7 +87,8 @@ __global__ void ltimes_noview_factorized(Real_ptr phidat, Real_ptr elldat, Real_
    }
 }
 
-template < typename Lambda >
+template < size_t block_size, typename Lambda >
+__launch_bounds__(block_size)
 __global__ void ltimes_noview_lam_block_moments(Index_type num_m, Index_type num_g, Index_type num_z,
                                   Lambda body)
 {
@@ -145,7 +148,7 @@ void LTIMES_NOVIEW::runCudaVariantImpl(VariantID vid)
         LTIMES_NOVIEW_M_NBLOCKS_CUDA;
 
         RPlaunchCudaKernel(
-          (ltimes_noview_block_moments),
+          (ltimes_noview_block_moments<block_size>),
           nblocks, nthreads_per_block,
           shmem, res.get_stream(),
           phidat, elldat, psidat,
@@ -188,7 +191,7 @@ void LTIMES_NOVIEW::runCudaVariantImpl(VariantID vid)
         LTIMES_NOVIEW_M_NBLOCKS_CUDA;
 
         RPlaunchCudaKernel(
-          (ltimes_noview_lam_block_moments<decltype(ltimes_noview_lambda)>),
+          (ltimes_noview_lam_block_moments<block_size, decltype(ltimes_noview_lambda)>),
           nblocks, nthreads_per_block,
           shmem, res.get_stream(),
           num_m, num_g, num_z,
@@ -410,7 +413,24 @@ void LTIMES_NOVIEW::runCudaVariantImpl(VariantID vid)
 template < size_t tune_idx >
 void LTIMES_NOVIEW::runCudaVariantM(VariantID vid)
 {
-  runCudaVariantImpl<tune_idx>(vid);
+  if constexpr (tune_idx == 0) {
+    // Select a compile-time bound before timing; still launch num_m threads.
+    if (m_num_m <= 32) {
+      runCudaVariantImpl<tune_idx, 32>(vid);
+    } else if (m_num_m <= 64) {
+      runCudaVariantImpl<tune_idx, 64>(vid);
+    } else if (m_num_m <= 128) {
+      runCudaVariantImpl<tune_idx, 128>(vid);
+    } else if (m_num_m <= 256) {
+      runCudaVariantImpl<tune_idx, 256>(vid);
+    } else if (m_num_m <= 512) {
+      runCudaVariantImpl<tune_idx, 512>(vid);
+    } else {
+      runCudaVariantImpl<tune_idx, 1024>(vid);
+    }
+  } else {
+    runCudaVariantImpl<tune_idx>(vid);
+  }
 }
 
 template < size_t tune_idx, size_t block_size >
