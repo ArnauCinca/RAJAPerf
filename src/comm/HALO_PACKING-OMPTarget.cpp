@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -36,6 +37,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -52,7 +54,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
           const size_t grid_size = RAJA_DIVIDE_CEILING_INT(len, threads_per_team);
           #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
                   thread_limit(dims(3): threads_per_team, 1, 1) \
-                  is_device_ptr(buffer, list, var) device( did )
+                  is_device_ptr(buffer, list, var) device( did ) nowait
           #pragma omp parallel
           {
             Index_type i = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -65,6 +67,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
         }
 
         if (separate_buffers) {
+          target_stream.sync();
           omp_target_memcpy(send_buffers[l], pack_buffers[l],
                             len*num_vars*sizeof(Real_type),
                             0, 0, did, hid);
@@ -89,7 +92,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
           const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(len, threads_per_team);
           #pragma omp target teams num_teams(dims(3): grid_size2, 1, 1) \
                   thread_limit(dims(3): threads_per_team, 1, 1) \
-                  is_device_ptr(buffer, list, var) device( did )
+                  is_device_ptr(buffer, list, var) device( did ) nowait
           #pragma omp parallel
           {
             Index_type i = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -103,10 +106,12 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
       }
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -121,7 +126,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
           const size_t grid_size = RAJA_DIVIDE_CEILING_INT(len, threads_per_team);
           #pragma omp target teams ompx_bare num_teams(grid_size) \
                   thread_limit(threads_per_team) \
-                  is_device_ptr(buffer, list, var) device( did )
+                  is_device_ptr(buffer, list, var) device( did ) nowait
           {
             Index_type i = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
             if (i < len) {
@@ -133,6 +138,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
         }
 
         if (separate_buffers) {
+          target_stream.sync();
           omp_target_memcpy(send_buffers[l], pack_buffers[l],
                             len*num_vars*sizeof(Real_type),
                             0, 0, did, hid);
@@ -155,7 +161,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
           const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(len, threads_per_team);
           #pragma omp target teams ompx_bare num_teams(grid_size2) \
                   thread_limit(threads_per_team) \
-                  is_device_ptr(buffer, list, var) device( did )
+                  is_device_ptr(buffer, list, var) device( did ) nowait
           {
             Index_type i = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
             if (i < len) {
@@ -168,10 +174,12 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
       }
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -184,7 +192,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
           Real_ptr var = vars[v];
           RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_pack_k");
           const size_t grid_size = RAJA_DIVIDE_CEILING_INT(len, threads_per_team);
-          #pragma omp target is_device_ptr(buffer, list, var) device( did )
+          #pragma omp target is_device_ptr(buffer, list, var) device( did ) nowait
           #pragma omp teams distribute parallel for num_teams(grid_size) \
                   thread_limit(threads_per_team) schedule(static, 1)
           for (Index_type i = 0; i < len; i++) {
@@ -195,6 +203,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
         }
 
         if (separate_buffers) {
+          target_stream.sync();
           omp_target_memcpy(send_buffers[l], pack_buffers[l],
                             len*num_vars*sizeof(Real_type),
                             0, 0, did, hid);
@@ -215,7 +224,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
           Real_ptr var = vars[v];
           RP_CALI_SUBKERNEL_BEGIN("HALO_PACKING_unpack_k");
           const size_t grid_size = RAJA_DIVIDE_CEILING_INT(len, threads_per_team);
-          #pragma omp target is_device_ptr(buffer, list, var) device( did )
+          #pragma omp target is_device_ptr(buffer, list, var) device( did ) nowait
           #pragma omp teams distribute parallel for num_teams(grid_size) \
                   thread_limit(threads_per_team) schedule(static, 1)
           for (Index_type i = 0; i < len; i++) {
@@ -227,6 +236,7 @@ void HALO_PACKING::runOpenMPTargetVariant(VariantID vid)
       }
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

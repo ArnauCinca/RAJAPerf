@@ -13,6 +13,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -123,6 +124,7 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
       lengths.push_back(grid_size);
     }
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -140,7 +142,7 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
           #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
                   thread_limit(dims(3): threads_per_team, 1, 1) \
                   dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
-                  is_device_ptr(input, output, totals) device( did )
+                  is_device_ptr(input, output, totals) device( did ) nowait
           #pragma omp parallel
           {
             Real_ptr values = static_cast<Real_ptr>(omp_get_dyn_gprivate_nofb_ptr());
@@ -185,7 +187,7 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
           #pragma omp target teams ompx_bare num_teams(grid_size) \
                   thread_limit(threads_per_team) \
                   ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
-                  is_device_ptr(input, output, totals) device( did )
+                  is_device_ptr(input, output, totals) device( did ) nowait
           {
             Real_ptr values = static_cast<Real_ptr>(llvm_omp_target_dynamic_shared_alloc());
             const Index_type thread = ompx_thread_id_x();
@@ -239,7 +241,7 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
         if (vid == Base_OpenMPTarget) {
           #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
                   thread_limit(dims(3): threads_per_team, 1, 1) \
-                  is_device_ptr(output, offsets) device( did )
+                  is_device_ptr(output, offsets) device( did ) nowait
           #pragma omp parallel
           {
             const Index_type block = omp_get_team_num_dim(0);
@@ -251,7 +253,7 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
         } else {
           #pragma omp target teams ompx_bare num_teams(grid_size) \
                   thread_limit(threads_per_team) \
-                  is_device_ptr(output, offsets) device( did )
+                  is_device_ptr(output, offsets) device( did ) nowait
           {
             const Index_type block = ompx_block_id_x();
             const Index_type i = block * ompx_block_dim_x() + ompx_thread_id_x();
@@ -264,6 +266,7 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("SCAN_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     for (Real_ptr totals : block_sums) {
@@ -278,6 +281,7 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -291,15 +295,18 @@ void SCAN::runOpenMPTargetVariant(VariantID vid)
       // OpenMP scan requires an associated worksharing loop.
       #pragma omp target teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) reduction(inscan, +:scan_var) \
-              is_device_ptr(x,y) device( did )
+              is_device_ptr(x,y) device( did ) nowait
       for (Index_type i = ibegin; i < iend; ++i ) {
         y[i] = scan_var;
         #pragma omp scan exclusive(scan_var)
         scan_var += x[i];
       }
+      // Complete the reduction mapping before scan_var leaves this scope.
+      target_stream.sync();
       RP_CALI_SUBKERNEL_END("SCAN_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
 #endif

@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -35,6 +36,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -46,7 +48,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_y);
       #pragma omp target teams num_teams(dims(3): grid_size_x, grid_size_y, 1) \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(A,B,E) device( did )
+              is_device_ptr(A,B,E) device( did ) nowait
       #pragma omp parallel
       {
         Index_type j = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -68,7 +70,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size2_y = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_y);
       #pragma omp target teams num_teams(dims(3): grid_size2_x, grid_size2_y, 1) \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(C,D,F) device( did )
+              is_device_ptr(C,D,F) device( did ) nowait
       #pragma omp parallel
       {
         Index_type l = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -90,7 +92,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size3_y = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_y);
       #pragma omp target teams num_teams(dims(3): grid_size3_x, grid_size3_y, 1) \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(E,F,G) device( did )
+              is_device_ptr(E,F,G) device( did ) nowait
       #pragma omp parallel
       {
         Index_type l = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -106,12 +108,14 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_3");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
     // Bare launches use the exact thread_limit dimensions, as CUDA does.
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -143,7 +147,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
 
       #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, 1) \
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(A,B,E) device( did )
+              is_device_ptr(A,B,E) device( did ) nowait
       {
         // Index_type j = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type j = ompx_block_id_x() * static_cast<Index_type>(threads_per_team_x) + ompx_thread_id_x();
@@ -186,7 +190,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
 
       #pragma omp target teams ompx_bare num_teams(grid_size2_x, grid_size2_y, 1) \
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(C,D,F) device( did )
+              is_device_ptr(C,D,F) device( did ) nowait
       {
         // Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type l = ompx_block_id_x() * static_cast<Index_type>(threads_per_team_x) + ompx_thread_id_x();
@@ -229,7 +233,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
 
       #pragma omp target teams ompx_bare num_teams(grid_size3_x, grid_size3_y, 1) \
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(E,F,G) device( did )
+              is_device_ptr(E,F,G) device( did ) nowait
       {
         // Index_type l = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type l = ompx_block_id_x() * static_cast<Index_type>(threads_per_team_x) + ompx_thread_id_x();
@@ -246,6 +250,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_3");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
@@ -254,12 +259,13 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
     const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(nj) * nl, threads_per_team);
     const size_t grid_size3 = RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(ni) * nl, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_1");
-      #pragma omp target is_device_ptr(A,B,E) device( did )
+      #pragma omp target is_device_ptr(A,B,E) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(2)
       for (Index_type i = 0; i < ni; i++ ) {
@@ -274,7 +280,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_1");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_2");
-      #pragma omp target is_device_ptr(C,D,F) device( did )
+      #pragma omp target is_device_ptr(C,D,F) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size2) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(2)
       for(Index_type j = 0; j < nj; j++) {
@@ -289,7 +295,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_2");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_3MM_3");
-      #pragma omp target is_device_ptr(E,F,G) device( did )
+      #pragma omp target is_device_ptr(E,F,G) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size3) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(2)
       for(Index_type i = 0; i < ni; i++) {
@@ -304,6 +310,7 @@ void POLYBENCH_3MM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_3MM_3");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

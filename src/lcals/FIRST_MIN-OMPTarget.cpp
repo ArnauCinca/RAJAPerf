@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 #include <vector>
@@ -44,6 +45,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
     allocData(getReductionDataSpace(vid), dminloc, grid_size);
     std::vector<MyMinLoc> mymin_block(grid_size);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -80,7 +82,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
               dyn_groupprivate(fallback(abort): threads_per_team * sizeof(MyMinLoc)) \
-              firstprivate(mininit) is_device_ptr(x, dminloc) device( did )
+              firstprivate(mininit) is_device_ptr(x, dminloc) device( did ) nowait
       #pragma omp parallel
       {
         MyMinLoc* minloc = static_cast<MyMinLoc*>(omp_get_dyn_gprivate_nofb_ptr());
@@ -116,6 +118,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
 
       // Match CUDA: copy one result per block and finish the reduction on host.
       getOpenMPDeviceData(mymin_block.data(), dminloc, grid_size);
+      target_stream.sync();
       for (size_t block = 0; block < grid_size; ++block) {
         const MyMinLoc other = mymin_block[block];
         if (other.val < mymin.val ||
@@ -127,6 +130,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), dminloc);
@@ -139,6 +143,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
     allocData(getReductionDataSpace(vid), dminloc, grid_size);
     std::vector<MyMinLoc> mymin_block(grid_size);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -178,7 +183,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
               ompx_dyn_cgroup_mem(threads_per_team * sizeof(MyMinLoc)) \
-              firstprivate(mininit) is_device_ptr(x, dminloc) device( did )
+              firstprivate(mininit) is_device_ptr(x, dminloc) device( did ) nowait
       {
         MyMinLoc* minloc = static_cast<MyMinLoc*>(llvm_omp_target_dynamic_shared_alloc());
         const Index_type thread = ompx_thread_id_x();
@@ -213,6 +218,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
 
       // Match CUDA: copy one result per block and finish the reduction on host.
       getOpenMPDeviceData(mymin_block.data(), dminloc, grid_size);
+      target_stream.sync();
       for (size_t block = 0; block < grid_size; ++block) {
         const MyMinLoc other = mymin_block[block];
         if (other.val < mymin.val ||
@@ -224,6 +230,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), dminloc);
@@ -232,6 +239,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -243,7 +251,7 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
 
       FIRST_MIN_MINLOC_INIT;
 
-      #pragma omp target is_device_ptr(x) device( did ) map(tofrom:mymin)
+      #pragma omp target is_device_ptr(x) device( did ) map(tofrom:mymin) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) schedule(static, 1) \
                   reduction(minloc:mymin)
@@ -251,10 +259,12 @@ void FIRST_MIN::runOpenMPTargetVariant(VariantID vid)
         FIRST_MIN_BODY;
       }
 
+      target_stream.sync();
       m_minloc = mymin.loc;
       RP_CALI_SUBKERNEL_END("FIRST_MIN_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -131,6 +132,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
       const Real_type init_max = m_init_max;
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -139,7 +141,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
         Real_type imem[6] {init_sum, init_min, init_max, init_sum, init_min, init_max};
         initOpenMPDeviceData(mem, imem, 6);
 
-        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) nowait \
                 thread_limit(dims(3): threads_per_team, 1, 1) \
                 dyn_groupprivate(fallback(abort): 6 * threads_per_team * sizeof(Real_type)) \
                 is_device_ptr(x, y, mem) device( did )
@@ -206,6 +208,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
         Real_type hmem[6];
         getOpenMPDeviceData(hmem, mem, 6);
+        target_stream.sync();
         points.SetCenter(hmem[0]/points.N, hmem[3]/points.N);
         points.SetXMin(hmem[1]);
         points.SetXMax(hmem[2]);
@@ -215,6 +218,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
         RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
 
       }
+      target_stream.sync();
       stopTimer();
 
       deallocData(getReductionDataSpace(vid), mem);
@@ -231,6 +235,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
       const Real_type init_max = m_init_max;
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -239,7 +244,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
         Real_type imem[6] {init_sum, init_min, init_max, init_sum, init_min, init_max};
         initOpenMPDeviceData(mem, imem, 6);
 
-        #pragma omp target teams ompx_bare num_teams(grid_size) \
+        #pragma omp target teams ompx_bare num_teams(grid_size) nowait \
                 thread_limit(threads_per_team) \
                 ompx_dyn_cgroup_mem(6 * threads_per_team * sizeof(Real_type)) \
                 is_device_ptr(x, y, mem) device( did )
@@ -305,6 +310,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
         Real_type hmem[6];
         getOpenMPDeviceData(hmem, mem, 6);
+        target_stream.sync();
         points.SetCenter(hmem[0]/points.N, hmem[3]/points.N);
         points.SetXMin(hmem[1]);
         points.SetXMax(hmem[2]);
@@ -314,6 +320,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
         RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
 
       }
+      target_stream.sync();
       stopTimer();
 
       deallocData(getReductionDataSpace(vid), mem);
@@ -328,6 +335,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
 
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -337,7 +345,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
         Real_type xmin = m_init_min; Real_type ymin = m_init_min;
         Real_type xmax = m_init_max; Real_type ymax = m_init_max;
 
-        #pragma omp target is_device_ptr(xa, ya) device( did ) \
+        #pragma omp target is_device_ptr(xa, ya) device( did ) nowait \
                            map(tofrom:xsum, xmin, xmax, ysum, ymin, ymax)
         #pragma omp teams distribute parallel for num_teams(grid_size) \
                           thread_limit(threads_per_team) schedule(static,1) \
@@ -356,6 +364,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
           ymax = RAJA_MAX(ymax, ya[i]) ;
         }
 
+        target_stream.sync();
         points.SetCenter(xsum/points.N, ysum/points.N);
         points.SetXMin(xmin);
         points.SetXMax(xmax);
@@ -365,6 +374,7 @@ void REDUCE_STRUCT::runOpenMPTargetVariant(VariantID vid)
         RP_CALI_SUBKERNEL_END("REDUCE_STRUCT_1");
 
       }
+      target_stream.sync();
       stopTimer();
 
       break;

@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -50,6 +51,7 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
     */
     const size_t shared_bytes = size_t(num_bins) * sizeof(Data_type);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -118,7 +120,7 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
       #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
               dyn_groupprivate(fallback(abort): shared_bytes) \
-              is_device_ptr(counts, bins)
+              is_device_ptr(counts, bins) nowait
       #pragma omp parallel
       {
         const Index_type thread = omp_get_thread_num_dim(0);
@@ -148,9 +150,11 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
       }
 
       getOpenMPDeviceData(counts_final, counts, num_bins);
+      target_stream.sync();
       RP_CALI_SUBKERNEL_END("HISTOGRAM_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     HISTOGRAM_TEARDOWN_COUNTS;
@@ -169,6 +173,7 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
     */
     const size_t shared_bytes = size_t(num_bins) * sizeof(Data_type);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -232,7 +237,7 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
               ompx_dyn_cgroup_mem(shared_bytes) \
-              is_device_ptr(counts, bins)
+              is_device_ptr(counts, bins) nowait
       {
         const Index_type thread = ompx_thread_id_x();
         const Index_type block = ompx_block_id_x();
@@ -261,9 +266,11 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
       }
 
       getOpenMPDeviceData(counts_final, counts, num_bins);
+      target_stream.sync();
       RP_CALI_SUBKERNEL_END("HISTOGRAM_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     HISTOGRAM_TEARDOWN_COUNTS;
@@ -274,6 +281,7 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -281,16 +289,18 @@ void HISTOGRAM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("HISTOGRAM_1");
       initOpenMPDeviceData(counts, counts_init, num_bins);
 
-      #pragma omp target is_device_ptr(counts, bins)
+      #pragma omp target is_device_ptr(counts, bins) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = ibegin; i < iend; ++i ) {
         HISTOGRAM_BODY(RAJAPERF_ATOMIC_ADD_OMP);
       }
 
       getOpenMPDeviceData(counts_final, counts, num_bins);
+      target_stream.sync();
       RP_CALI_SUBKERNEL_END("HISTOGRAM_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     HISTOGRAM_TEARDOWN_COUNTS;

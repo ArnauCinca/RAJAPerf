@@ -14,7 +14,10 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 
 namespace rajaperf
@@ -41,15 +44,23 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
 
       Real_ptr dprod;
       allocData(getReductionDataSpace(vid), dprod, 1);
-      const Real_type dot_init = m_dot_init;
+      // Reuse pinned host scalars so both copies can be queued without staging.
+      Real_ptr dot_host = static_cast<Real_ptr>(
+          omp_alloc(2 * sizeof(Real_type), llvm_omp_target_host_mem_alloc));
+      if (!dot_host) {
+        std::fprintf(stderr, "DOT: failed to allocate pinned host scalars\n");
+        std::abort();
+      }
+      dot_host[0] = m_dot_init;
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("DOT_1");
-        initOpenMPDeviceData(dprod, &dot_init, 1);
+        initOpenMPDeviceData(dprod, dot_host, 1);
 
         /* Previous implementation using OpenMP reductions.
         Real_type dot = m_dot_init;
@@ -76,7 +87,7 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
         m_dot += dot;
         */
 
-        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) nowait \
                 thread_limit(dims(3): threads_per_team, 1, 1) \
                 dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
                 is_device_ptr(a, b, dprod) device( did )
@@ -109,15 +120,17 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
           }
         }
 
-        Real_type dot_final;
-        getOpenMPDeviceData(&dot_final, dprod, 1);
-        m_dot += dot_final;
+        getOpenMPDeviceData(dot_host + 1, dprod, 1);
+        target_stream.sync();
+        m_dot += dot_host[1];
         RP_CALI_SUBKERNEL_END("DOT_1");
 
       }
+      target_stream.sync();
       stopTimer();
 
       deallocData(getReductionDataSpace(vid), dprod);
+      omp_free(dot_host, llvm_omp_target_host_mem_alloc);
 
       break;
     }
@@ -126,15 +139,23 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
 
       Real_ptr dprod;
       allocData(getReductionDataSpace(vid), dprod, 1);
-      const Real_type dot_init = m_dot_init;
+      // Reuse pinned host scalars so both copies can be queued without staging.
+      Real_ptr dot_host = static_cast<Real_ptr>(
+          omp_alloc(2 * sizeof(Real_type), llvm_omp_target_host_mem_alloc));
+      if (!dot_host) {
+        std::fprintf(stderr, "DOT: failed to allocate pinned host scalars\n");
+        std::abort();
+      }
+      dot_host[0] = m_dot_init;
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("DOT_1");
-        initOpenMPDeviceData(dprod, &dot_init, 1);
+        initOpenMPDeviceData(dprod, dot_host, 1);
 
         /* Previous implementation using per-element global atomics.
         Real_type dot = m_dot_init;
@@ -150,7 +171,7 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
         m_dot += dot;
         */
 
-        #pragma omp target teams ompx_bare num_teams(grid_size) \
+        #pragma omp target teams ompx_bare num_teams(grid_size) nowait \
                 thread_limit(threads_per_team) \
                 ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
                 is_device_ptr(a, b, dprod) device( did )
@@ -182,15 +203,17 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
           }
         }
 
-        Real_type dot_final;
-        getOpenMPDeviceData(&dot_final, dprod, 1);
-        m_dot += dot_final;
+        getOpenMPDeviceData(dot_host + 1, dprod, 1);
+        target_stream.sync();
+        m_dot += dot_host[1];
         RP_CALI_SUBKERNEL_END("DOT_1");
 
       }
+      target_stream.sync();
       stopTimer();
 
       deallocData(getReductionDataSpace(vid), dprod);
+      omp_free(dot_host, llvm_omp_target_host_mem_alloc);
 
       break;
     }
@@ -199,6 +222,7 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
 
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -206,17 +230,19 @@ void DOT::runOpenMPTargetVariant(VariantID vid)
         RP_CALI_SUBKERNEL_BEGIN("DOT_1");
         Real_type dot = m_dot_init;
 
-        #pragma omp target is_device_ptr(a, b) device( did ) map(tofrom:dot)
+        #pragma omp target is_device_ptr(a, b) device( did ) map(tofrom:dot) nowait
         #pragma omp teams distribute parallel for num_teams(grid_size) reduction(+:dot) \
                 thread_limit(threads_per_team) schedule(static, 1)
         for (Index_type i = ibegin; i < iend; ++i ) {
           DOT_BODY;
         }
 
+        target_stream.sync();
         m_dot += dot;
         RP_CALI_SUBKERNEL_END("DOT_1");
 
       }
+      target_stream.sync();
       stopTimer();
 
       break;

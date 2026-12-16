@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -43,6 +44,7 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
     const Real_type sum_init = m_sum_init;
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -74,7 +76,7 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
       #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
               dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
-              is_device_ptr(x, sum) device( did )
+              is_device_ptr(x, sum) device( did ) nowait
       #pragma omp parallel
       {
         Real_ptr psum = static_cast<Real_ptr>(omp_get_dyn_gprivate_nofb_ptr());
@@ -121,9 +123,11 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
       }
 
       getOpenMPDeviceData(&m_sum, sum, 1);
+      target_stream.sync();
       RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), sum);
@@ -139,6 +143,7 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
     // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -165,7 +170,7 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
               ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
-              is_device_ptr(x, sum) device( did )
+              is_device_ptr(x, sum) device( did ) nowait
       {
         Real_ptr psum = static_cast<Real_ptr>(llvm_omp_target_dynamic_shared_alloc());
         const Index_type thread = ompx_thread_id_x();
@@ -211,9 +216,11 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
       }
 
       getOpenMPDeviceData(&m_sum, sum, 1);
+      target_stream.sync();
       RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), sum);
@@ -222,6 +229,7 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -229,17 +237,19 @@ void REDUCE_SUM::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("REDUCE_SUM_1");
       Real_type sum = m_sum_init;
 
-      #pragma omp target is_device_ptr(x) device( did ) map(tofrom:sum)
+      #pragma omp target is_device_ptr(x) device( did ) map(tofrom:sum) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) reduction(+:sum) \
               thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = ibegin; i < iend; ++i ) {
         REDUCE_SUM_BODY;
       }
 
+      target_stream.sync();
       m_sum = sum;
       RP_CALI_SUBKERNEL_END("REDUCE_SUM_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

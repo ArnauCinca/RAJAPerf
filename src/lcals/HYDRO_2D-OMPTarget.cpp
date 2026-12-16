@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -39,6 +40,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -51,7 +53,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(kend - kbeg, threads_per_team_y);
       #pragma omp target teams num_teams(dims(3): grid_size_x, grid_size_y, 1) \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(zadat, zbdat, zpdat, zqdat, zrdat, zmdat) device( did )
+              is_device_ptr(zadat, zbdat, zpdat, zqdat, zrdat, zmdat) device( did ) nowait
       #pragma omp parallel
       {
         Index_type j = jbeg + omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -70,7 +72,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size2_y = RAJA_DIVIDE_CEILING_INT(kend - kbeg, threads_per_team_y);
       #pragma omp target teams num_teams(dims(3): grid_size2_x, grid_size2_y, 1) \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(zudat, zvdat, zadat, zbdat, zzdat, zrdat) device( did )
+              is_device_ptr(zudat, zvdat, zadat, zbdat, zzdat, zrdat) device( did ) nowait
       #pragma omp parallel
       {
         Index_type j = jbeg + omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -89,7 +91,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size3_y = RAJA_DIVIDE_CEILING_INT(kend - kbeg, threads_per_team_y);
       #pragma omp target teams num_teams(dims(3): grid_size3_x, grid_size3_y, 1) \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(zroutdat, zzoutdat, zrdat, zudat, zzdat, zvdat) device( did )
+              is_device_ptr(zroutdat, zzoutdat, zrdat, zudat, zzdat, zvdat) device( did ) nowait
       #pragma omp parallel
       {
         Index_type j = jbeg + omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -101,10 +103,12 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -134,7 +138,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
 
       #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, 1) \
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(zadat, zbdat, zpdat, zqdat, zrdat, zmdat) device( did )
+              is_device_ptr(zadat, zbdat, zpdat, zqdat, zrdat, zmdat) device( did ) nowait
       {
         Index_type j = jbeg + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type k = kbeg + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
@@ -169,7 +173,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
 
       #pragma omp target teams ompx_bare num_teams(grid_size2_x, grid_size2_y, 1) \
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(zudat, zvdat, zadat, zbdat, zzdat, zrdat) device( did )
+              is_device_ptr(zudat, zvdat, zadat, zbdat, zzdat, zrdat) device( did ) nowait
       {
         Index_type j = jbeg + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type k = kbeg + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
@@ -204,7 +208,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
 
       #pragma omp target teams ompx_bare num_teams(grid_size3_x, grid_size3_y, 1) \
               thread_limit(threads_per_team_x, threads_per_team_y, 1) \
-              is_device_ptr(zroutdat, zzoutdat, zrdat, zudat, zzdat, zvdat) device( did )
+              is_device_ptr(zroutdat, zzoutdat, zrdat, zudat, zzdat, zvdat) device( did ) nowait
       {
         Index_type j = jbeg + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type k = kbeg + ompx_block_id_y() * ompx_block_dim_y() + ompx_thread_id_y();
@@ -215,6 +219,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
@@ -222,12 +227,13 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
     const size_t grid_size =
         RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(kend - kbeg) * (jend - jbeg), threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       #pragma omp target is_device_ptr(zadat, zbdat, zpdat, \
-                                       zqdat, zrdat, zmdat) device( did )
+                                       zqdat, zrdat, zmdat) device( did ) nowait
       RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_1");
       #pragma omp teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(2)
@@ -239,7 +245,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("HYDRO_2D_1");
 
       #pragma omp target is_device_ptr(zudat, zvdat, zadat, \
-                                       zbdat, zzdat, zrdat) device( did )
+                                       zbdat, zzdat, zrdat) device( did ) nowait
       RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_2");
       #pragma omp teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(2)
@@ -251,7 +257,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("HYDRO_2D_2");
 
       #pragma omp target is_device_ptr(zroutdat, zzoutdat, \
-                                       zrdat, zudat, zzdat, zvdat) device( did )
+                                       zrdat, zudat, zzdat, zvdat) device( did ) nowait
       RP_CALI_SUBKERNEL_BEGIN("HYDRO_2D_3");
       #pragma omp teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(2)
@@ -263,6 +269,7 @@ void HYDRO_2D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("HYDRO_2D_3");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

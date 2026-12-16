@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -35,6 +36,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -60,7 +62,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
       #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
-              is_device_ptr(A,B) device( did )
+              is_device_ptr(A,B) device( did ) nowait
       #pragma omp parallel
       {
         Index_type i = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -91,7 +93,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
       #pragma omp target teams num_teams(dims(3): grid_size2, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
-              is_device_ptr(A,B) device( did )
+              is_device_ptr(A,B) device( did ) nowait
       #pragma omp parallel
       {
         Index_type i = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -102,12 +104,14 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_2");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
     // Bare launches use the exact thread_limit dimensions, as CUDA does.
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -130,7 +134,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
-              is_device_ptr(A,B) device( did )
+              is_device_ptr(A,B) device( did ) nowait
       {
         // Index_type i = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type i = ompx_block_id_x() * static_cast<Index_type>(threads_per_team) + ompx_thread_id_x();
@@ -158,7 +162,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(N, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(grid_size2) \
               thread_limit(threads_per_team) \
-              is_device_ptr(A,B) device( did )
+              is_device_ptr(A,B) device( did ) nowait
       {
         // Index_type i = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
         Index_type i = ompx_block_id_x() * static_cast<Index_type>(threads_per_team) + ompx_thread_id_x();
@@ -169,18 +173,20 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_2");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(N - 2, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_1");
-      #pragma omp target is_device_ptr(A,B) device( did )
+      #pragma omp target is_device_ptr(A,B) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = 1; i < N-1; ++i ) {
         POLYBENCH_JACOBI_1D_BODY1;
@@ -188,7 +194,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_1");
 
       RP_CALI_SUBKERNEL_BEGIN("POLYBENCH_JACOBI_1D_2");
-      #pragma omp target is_device_ptr(A,B) device( did )
+      #pragma omp target is_device_ptr(A,B) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = 1; i < N-1; ++i ) {
         POLYBENCH_JACOBI_1D_BODY2;
@@ -196,6 +202,7 @@ void POLYBENCH_JACOBI_1D::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("POLYBENCH_JACOBI_1D_2");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if (vid == RAJA_OpenMPTarget ) {

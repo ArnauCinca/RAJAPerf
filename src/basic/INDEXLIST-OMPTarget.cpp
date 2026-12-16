@@ -9,6 +9,7 @@
 #include "INDEXLIST.hpp"
 
 #include "RAJA/RAJA.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -48,6 +49,7 @@ void INDEXLIST::runOpenMPTargetVariant(VariantID vid)
 
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -58,7 +60,7 @@ void INDEXLIST::runOpenMPTargetVariant(VariantID vid)
         //#pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1) \
         //                                          reduction(inscan, +:count)
         // OpenMP scan requires an associated worksharing loop.
-        #pragma omp target teams distribute parallel for num_teams(grid_size) thread_limit(threads_per_team) \
+        #pragma omp target teams distribute parallel for num_teams(grid_size) thread_limit(threads_per_team) nowait \
                                                   reduction(inscan, +:count) \
                                                   is_device_ptr(x, list) device( did )
         for (Index_type i = ibegin; i < iend; ++i ) {
@@ -71,10 +73,12 @@ void INDEXLIST::runOpenMPTargetVariant(VariantID vid)
           count += inc;
         }
 
+        target_stream.sync();
         m_len = count;
         RP_CALI_SUBKERNEL_END("INDEXLIST_1");
 
       }
+      target_stream.sync();
       stopTimer();
 
       break;

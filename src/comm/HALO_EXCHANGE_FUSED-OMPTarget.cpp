@@ -14,6 +14,7 @@
 #if defined(RAJA_PERFSUITE_ENABLE_MPI) && defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -74,6 +75,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
 
     HALO_EXCHANGE_FUSED_MANUAL_FUSER_SETUP_OMP_TARGET;
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -110,7 +112,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       const size_t pack_grid_size = RAJA_DIVIDE_CEILING_INT(pack_len_ave, threads_per_team);
       #pragma omp target teams num_teams(dims(3): pack_grid_size, pack_index, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
-              is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did )
+              is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did ) nowait
       #pragma omp parallel
       {
         Index_type j = omp_get_team_num_dim(1);
@@ -135,6 +137,8 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
                             0, 0, did, hid);
         }
       }
+      // Finish packing and the copies before MPI reads the send buffers.
+      target_stream.sync();
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Index_type len = pack_index_list_lengths[l];
         MPI_Isend(send_buffers[l], len*num_vars, Real_MPI_type,
@@ -175,7 +179,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       const size_t unpack_grid_size = RAJA_DIVIDE_CEILING_INT(unpack_len_ave, threads_per_team);
       #pragma omp target teams num_teams(dims(3): unpack_grid_size, unpack_index, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
-              is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did )
+              is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did ) nowait
       #pragma omp parallel
       {
         Index_type j = omp_get_team_num_dim(1);
@@ -193,9 +197,12 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       }
       RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
 
+      // Finish unpacking before the next iteration reuses receive buffers.
+      target_stream.sync();
       MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
 
     }
+    target_stream.sync();
     stopTimer();
 
     HALO_EXCHANGE_FUSED_MANUAL_FUSER_TEARDOWN_OMP_TARGET;
@@ -204,6 +211,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
 
     HALO_EXCHANGE_FUSED_MANUAL_FUSER_SETUP_OMP_TARGET;
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -239,7 +247,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       const size_t pack_grid_size = RAJA_DIVIDE_CEILING_INT(pack_len_ave, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(pack_grid_size * pack_index) \
               thread_limit(threads_per_team) \
-              is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did )
+              is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did ) nowait
       {
         // Decode the flattened launch using the Base variant's tile shape.
         const Index_type block_x = ompx_block_id_x() % pack_grid_size;
@@ -266,6 +274,8 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
                             0, 0, did, hid);
         }
       }
+      // Finish packing and the copies before MPI reads the send buffers.
+      target_stream.sync();
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Index_type len = pack_index_list_lengths[l];
         MPI_Isend(send_buffers[l], len*num_vars, Real_MPI_type,
@@ -305,7 +315,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       const size_t unpack_grid_size = RAJA_DIVIDE_CEILING_INT(unpack_len_ave, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(unpack_grid_size * unpack_index) \
               thread_limit(threads_per_team) \
-              is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did )
+              is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did ) nowait
       {
         // Decode the flattened launch using the Base variant's tile shape.
         const Index_type block_x = ompx_block_id_x() % unpack_grid_size;
@@ -325,9 +335,12 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       }
       RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
 
+      // Finish unpacking before the next iteration reuses receive buffers.
+      target_stream.sync();
       MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
 
     }
+    target_stream.sync();
     stopTimer();
 
     HALO_EXCHANGE_FUSED_MANUAL_FUSER_TEARDOWN_OMP_TARGET;
@@ -336,6 +349,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
 
     HALO_EXCHANGE_FUSED_MANUAL_FUSER_SETUP_OMP_TARGET;
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -369,7 +383,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_pack");
       const size_t pack_grid_size =
           RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(pack_index) * pack_len_ave, threads_per_team);
-      #pragma omp target is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did )
+      #pragma omp target is_device_ptr(pack_buffer_ptrs, pack_list_ptrs, pack_var_ptrs, pack_len_ptrs) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(pack_grid_size) \
               thread_limit(threads_per_team) collapse(2) schedule(static, 1)
       for (Index_type j = 0; j < pack_index; j++) {
@@ -394,6 +408,8 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
                             0, 0, did, hid);
         }
       }
+      // Finish packing and the copies before MPI reads the send buffers.
+      target_stream.sync();
       for (Index_type l = 0; l < num_neighbors; ++l) {
         Index_type len = pack_index_list_lengths[l];
         MPI_Isend(send_buffers[l], len*num_vars, Real_MPI_type,
@@ -431,7 +447,7 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("HALO_EXCHANGE_FUSED_unpack");
       const size_t unpack_grid_size =
           RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(unpack_index) * unpack_len_ave, threads_per_team);
-      #pragma omp target is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did )
+      #pragma omp target is_device_ptr(unpack_buffer_ptrs, unpack_list_ptrs, unpack_var_ptrs, unpack_len_ptrs) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(unpack_grid_size) \
               thread_limit(threads_per_team) collapse(2) schedule(static, 1)
       for (Index_type j = 0; j < unpack_index; j++) {
@@ -449,9 +465,12 @@ void HALO_EXCHANGE_FUSED::runOpenMPTargetVariantDirect(VariantID vid)
       }
       RP_CALI_SUBKERNEL_END("HALO_EXCHANGE_FUSED_unpack");
 
+      // Finish unpacking before the next iteration reuses receive buffers.
+      target_stream.sync();
       MPI_Waitall(num_neighbors, pack_mpi_requests.data(), MPI_STATUSES_IGNORE);
 
     }
+    target_stream.sync();
     stopTimer();
 
     HALO_EXCHANGE_FUSED_MANUAL_FUSER_TEARDOWN_OMP_TARGET;

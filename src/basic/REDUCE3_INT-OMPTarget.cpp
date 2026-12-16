@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -85,6 +86,7 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
     // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -93,7 +95,7 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
       Int_type ivmem[3] {vsum_init, vmin_init, vmax_init};
       initOpenMPDeviceData(vmem, ivmem, 3);
 
-      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) nowait \
               thread_limit(dims(3): threads_per_team, 1, 1) \
               dyn_groupprivate(fallback(abort): 3 * threads_per_team * sizeof(Int_type)) \
               is_device_ptr(vec, vmem) device( did )
@@ -158,12 +160,14 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
 
       Int_type hvmem[3];
       getOpenMPDeviceData(hvmem, vmem, 3);
+      target_stream.sync();
       m_vsum = hvmem[0];
       m_vmin = hvmem[1];
       m_vmax = hvmem[2];
       RP_CALI_SUBKERNEL_END("REDUCE3_INT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), vmem);
@@ -181,6 +185,7 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
     // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -189,7 +194,7 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
       Int_type ivmem[3] {vsum_init, vmin_init, vmax_init};
       initOpenMPDeviceData(vmem, ivmem, 3);
 
-      #pragma omp target teams ompx_bare num_teams(grid_size) \
+      #pragma omp target teams ompx_bare num_teams(grid_size) nowait \
               thread_limit(threads_per_team) \
               ompx_dyn_cgroup_mem(3 * threads_per_team * sizeof(Int_type)) \
               is_device_ptr(vec, vmem) device( did )
@@ -253,12 +258,14 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
 
       Int_type hvmem[3];
       getOpenMPDeviceData(hvmem, vmem, 3);
+      target_stream.sync();
       m_vsum = hvmem[0];
       m_vmin = hvmem[1];
       m_vmax = hvmem[2];
       RP_CALI_SUBKERNEL_END("REDUCE3_INT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), vmem);
@@ -267,6 +274,7 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -276,7 +284,7 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
       Int_type vmin = m_vmin_init;
       Int_type vmax = m_vmax_init;
 
-      #pragma omp target is_device_ptr(vec) device( did ) map(tofrom:vsum, vmin, vmax)
+      #pragma omp target is_device_ptr(vec) device( did ) map(tofrom:vsum, vmin, vmax) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) thread_limit(threads_per_team) schedule(static,1) \
                                reduction(+:vsum) \
                                reduction(min:vmin) \
@@ -285,12 +293,14 @@ void REDUCE3_INT::runOpenMPTargetVariant(VariantID vid)
         REDUCE3_INT_BODY;
       }
 
+      target_stream.sync();
       m_vsum = vsum;
       m_vmin = vmin;
       m_vmax = vmax;
       RP_CALI_SUBKERNEL_END("REDUCE3_INT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

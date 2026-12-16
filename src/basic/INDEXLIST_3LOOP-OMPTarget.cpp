@@ -11,6 +11,7 @@
 #include "RAJA/RAJA.hpp"
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -47,17 +48,17 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
 
       INDEXLIST_3LOOP_COUNTS_SETUP(DataSpace::OmpTarget);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_1");
-        #pragma omp parallel for
 
         //#pragma omp target is_device_ptr(counts, x) device( did )
         //#pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1)
         const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
-        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+        #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) nowait \
                 thread_limit(dims(3): threads_per_team, 1, 1) \
                 is_device_ptr(counts, x) device( did )
         #pragma omp parallel
@@ -74,11 +75,11 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
         //#pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1) \
         //                                          reduction(inscan, +:count)
         // OpenMP scan requires an associated worksharing loop.
-        #pragma omp target teams distribute parallel for thread_limit(threads_per_team) \
+        #pragma omp target teams distribute parallel for thread_limit(threads_per_team) nowait \
                                                   reduction(inscan, +:count) \
                                                   is_device_ptr(counts) device( did )
         for (Index_type i = ibegin; i < iend+1; ++i ) {
-          Index_type inc = counts[i];
+          Index_type inc = i < iend ? counts[i] : 0;
           counts[i] = count;
           #pragma omp scan exclusive(count)
           count += inc;
@@ -88,7 +89,7 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
         //#pragma omp target is_device_ptr(counts, list) device( did )
         //#pragma omp teams distribute parallel for thread_limit(threads_per_team) schedule(static, 1)
         const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
-        #pragma omp target teams num_teams(dims(3): grid_size2, 1, 1) \
+        #pragma omp target teams num_teams(dims(3): grid_size2, 1, 1) nowait \
                 thread_limit(dims(3): threads_per_team, 1, 1) \
                 is_device_ptr(counts, list) device( did )
         #pragma omp parallel
@@ -100,9 +101,11 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
         }
         RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_2");
 
-        m_len = counts[iend];
+        getOpenMPDeviceData(&m_len, counts + iend, 1);
+        target_stream.sync();
 
       }
+      target_stream.sync();
       stopTimer();
 
       INDEXLIST_3LOOP_COUNTS_TEARDOWN(DataSpace::OmpTarget);
@@ -114,6 +117,7 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
 
       INDEXLIST_3LOOP_COUNTS_SETUP(DataSpace::OmpTarget);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -121,7 +125,7 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
         RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_1");
 
         const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
-        #pragma omp target teams ompx_bare num_teams(grid_size) \
+        #pragma omp target teams ompx_bare num_teams(grid_size) nowait \
                 thread_limit(threads_per_team) \
                 is_device_ptr(counts, x) device( did )
         {
@@ -134,7 +138,7 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
 
         // OpenMP scan requires a worksharing loop, as in Base_OpenMPTarget.
         Index_type count = 0;
-        #pragma omp target teams distribute parallel for thread_limit(threads_per_team) \
+        #pragma omp target teams distribute parallel for thread_limit(threads_per_team) nowait \
                                                   reduction(inscan, +:count) \
                                                   is_device_ptr(counts) device( did )
         for (Index_type i = ibegin; i < iend+1; ++i ) {
@@ -146,7 +150,7 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
 
         RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_2");
         const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
-        #pragma omp target teams ompx_bare num_teams(grid_size2) \
+        #pragma omp target teams ompx_bare num_teams(grid_size2) nowait \
                 thread_limit(threads_per_team) \
                 is_device_ptr(counts, list) device( did )
         {
@@ -158,8 +162,10 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
         RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_2");
 
         getOpenMPDeviceData(&m_len, counts + iend, 1);
+        target_stream.sync();
 
       }
+      target_stream.sync();
       stopTimer();
 
       INDEXLIST_3LOOP_COUNTS_TEARDOWN(DataSpace::OmpTarget);
@@ -174,12 +180,13 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
       const size_t grid_size2 = RAJA_DIVIDE_CEILING_INT(iend - ibegin + 1, threads_per_team);
 
+      OpenMPTargetStream target_stream(did);
       startTimer();
       // Loop counter increment uses macro to quiet C++20 compiler warning
       for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
         RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_1");
-        #pragma omp target is_device_ptr(counts, x) device( did )
+        #pragma omp target is_device_ptr(counts, x) device( did ) nowait
         #pragma omp teams distribute parallel for num_teams(grid_size) \
                 thread_limit(threads_per_team) schedule(static, 1)
         for (Index_type i = ibegin; i < iend; ++i ) {
@@ -188,18 +195,18 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
         RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_1");
 
         Index_type count = 0;
-        #pragma omp target is_device_ptr(counts) device( did )
+        #pragma omp target is_device_ptr(counts) device( did ) nowait
         #pragma omp teams distribute parallel for num_teams(grid_size2) thread_limit(threads_per_team) \
                                                   reduction(inscan, +:count)
         for (Index_type i = ibegin; i < iend+1; ++i ) {
-          Index_type inc = counts[i];
+          Index_type inc = i < iend ? counts[i] : 0;
           counts[i] = count;
           #pragma omp scan exclusive(count)
           count += inc;
         }
 
         RP_CALI_SUBKERNEL_BEGIN("INDEXLIST_3LOOP_2");
-        #pragma omp target is_device_ptr(counts, list) device( did )
+        #pragma omp target is_device_ptr(counts, list) device( did ) nowait
         #pragma omp teams distribute parallel for num_teams(grid_size) \
                 thread_limit(threads_per_team) schedule(static, 1)
         for (Index_type i = ibegin; i < iend; ++i ) {
@@ -207,9 +214,11 @@ void INDEXLIST_3LOOP::runOpenMPTargetVariant(VariantID vid)
         }
         RP_CALI_SUBKERNEL_END("INDEXLIST_3LOOP_2");
 
-        m_len = counts[iend];
+        getOpenMPDeviceData(&m_len, counts + iend, 1);
+        target_stream.sync();
 
       }
+      target_stream.sync();
       stopTimer();
 
       INDEXLIST_3LOOP_COUNTS_TEARDOWN(DataSpace::OmpTarget);

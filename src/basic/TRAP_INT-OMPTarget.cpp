@@ -16,6 +16,7 @@
 #include "TRAP_INT-func.hpp"
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -80,6 +81,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
     // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -87,7 +89,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("TRAP_INT_1");
       initOpenMPDeviceData(sumx, &sumx_init, 1);
 
-      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) nowait \
               thread_limit(dims(3): threads_per_team, 1, 1) \
               dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
               is_device_ptr(sumx)
@@ -138,10 +140,12 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
 
       Real_type sumx_final;
       getOpenMPDeviceData(&sumx_final, sumx, 1);
+      target_stream.sync();
       m_sumx += sumx_final * h;
       RP_CALI_SUBKERNEL_END("TRAP_INT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), sumx);
@@ -157,6 +161,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
     // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -164,7 +169,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("TRAP_INT_1");
       initOpenMPDeviceData(sumx, &sumx_init, 1);
 
-      #pragma omp target teams ompx_bare num_teams(grid_size) \
+      #pragma omp target teams ompx_bare num_teams(grid_size) nowait \
               thread_limit(threads_per_team) \
               ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
               is_device_ptr(sumx)
@@ -214,10 +219,12 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
 
       Real_type sumx_final;
       getOpenMPDeviceData(&sumx_final, sumx, 1);
+      target_stream.sync();
       m_sumx += sumx_final * h;
       RP_CALI_SUBKERNEL_END("TRAP_INT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), sumx);
@@ -228,6 +235,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -235,7 +243,7 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("TRAP_INT_1");
       Real_type sumx = m_sumx_init;
 
-      #pragma omp target teams distribute parallel for num_teams(grid_size) \
+      #pragma omp target teams distribute parallel for num_teams(grid_size) nowait \
                          map(tofrom: sumx) reduction(+:sumx) \
                          thread_limit(threads_per_team) schedule(static, 1)
 
@@ -243,10 +251,12 @@ void TRAP_INT::runOpenMPTargetVariant(VariantID vid)
         TRAP_INT_BODY;
       }
 
+      target_stream.sync();
       m_sumx += sumx * h;
       RP_CALI_SUBKERNEL_END("TRAP_INT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     #pragma omp target exit data map(delete: x0,xp,y,yp,h)

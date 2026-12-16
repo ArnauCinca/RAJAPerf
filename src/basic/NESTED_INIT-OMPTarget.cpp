@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -37,6 +38,7 @@ void NESTED_INIT::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -47,7 +49,7 @@ void NESTED_INIT::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_y);
       const size_t grid_size_z = RAJA_DIVIDE_CEILING_INT(nk, threads_per_team_z);
-      #pragma omp target teams num_teams(dims(3): grid_size_x, grid_size_y, grid_size_z) \
+      #pragma omp target teams num_teams(dims(3): grid_size_x, grid_size_y, grid_size_z) nowait \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, threads_per_team_z) \
               is_device_ptr(array) device( did )
       #pragma omp parallel
@@ -62,10 +64,12 @@ void NESTED_INIT::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("NESTED_INIT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -74,7 +78,7 @@ void NESTED_INIT::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_x = RAJA_DIVIDE_CEILING_INT(ni, threads_per_team_x);
       const size_t grid_size_y = RAJA_DIVIDE_CEILING_INT(nj, threads_per_team_y);
       const size_t grid_size_z = RAJA_DIVIDE_CEILING_INT(nk, threads_per_team_z);
-      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, grid_size_z) \
+      #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, grid_size_z) nowait \
               thread_limit(threads_per_team_x, threads_per_team_y, threads_per_team_z) \
               is_device_ptr(array) device( did )
       {
@@ -88,18 +92,20 @@ void NESTED_INIT::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("NESTED_INIT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(nk) * nj * ni, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("NESTED_INIT_1");
-      #pragma omp target is_device_ptr(array) device( did )
+      #pragma omp target is_device_ptr(array) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(3)
       for (Index_type k = 0; k < nk; ++k ) {
@@ -112,6 +118,7 @@ void NESTED_INIT::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("NESTED_INIT_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

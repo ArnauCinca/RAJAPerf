@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -47,6 +48,7 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
     // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -75,7 +77,7 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
       m_pi = 4.0 * pi;
       */
 
-      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
+      #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) nowait \
               thread_limit(dims(3): threads_per_team, 1, 1) \
               dyn_groupprivate(fallback(abort): threads_per_team * sizeof(Real_type)) \
               is_device_ptr(pi) device( did )
@@ -125,10 +127,12 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
 
       Real_type pi_final;
       getOpenMPDeviceData(&pi_final, pi, 1);
+      target_stream.sync();
       m_pi = pi_final * static_cast<Real_type>(4);
       RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), pi);
@@ -144,6 +148,7 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
     // Match Base_CUDA's blkatm_direct_256 launch.
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -151,7 +156,7 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
       initOpenMPDeviceData(pi, &pi_init, 1);
 
-      #pragma omp target teams ompx_bare num_teams(grid_size) \
+      #pragma omp target teams ompx_bare num_teams(grid_size) nowait \
               thread_limit(threads_per_team) \
               ompx_dyn_cgroup_mem(threads_per_team * sizeof(Real_type)) \
               is_device_ptr(pi) device( did )
@@ -200,10 +205,12 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
 
       Real_type pi_final;
       getOpenMPDeviceData(&pi_final, pi, 1);
+      target_stream.sync();
       m_pi = pi_final * static_cast<Real_type>(4);
       RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     deallocData(getReductionDataSpace(vid), pi);
@@ -212,6 +219,7 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -219,17 +227,19 @@ void PI_REDUCE::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_BEGIN("PI_REDUCE_1");
       Real_type pi = m_pi_init;
 
-      #pragma omp target device( did ) map(tofrom:pi)
+      #pragma omp target device( did ) map(tofrom:pi) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) reduction(+:pi) \
               thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = ibegin; i < iend; ++i ) {
         PI_REDUCE_BODY;
       }
 
+      target_stream.sync();
       m_pi = 4.0 * pi;
       RP_CALI_SUBKERNEL_END("PI_REDUCE_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

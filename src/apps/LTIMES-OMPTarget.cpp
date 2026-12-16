@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <iostream>
 
@@ -38,6 +39,7 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
 
   if ( vid == Base_OpenMPTarget ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -50,7 +52,7 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size_z = RAJA_DIVIDE_CEILING_INT(*num_z, threads_per_team_z);
       #pragma omp target teams num_teams(dims(3): grid_size_x, grid_size_y, grid_size_z) \
               thread_limit(dims(3): threads_per_team_x, threads_per_team_y, threads_per_team_z) \
-              firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did )
+              firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did ) nowait
       #pragma omp parallel
       {
         RAJA::Index_type im = omp_get_team_num_dim(0) * omp_get_num_threads_dim(0) + omp_get_thread_num_dim(0);
@@ -68,10 +70,12 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("LTIMES_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_Bare ) {
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -108,7 +112,7 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
 
       #pragma omp target teams ompx_bare num_teams(grid_size_x, grid_size_y, grid_size_z) \
               thread_limit(threads_per_team_x, threads_per_team_y, threads_per_team_z) \
-              firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did )
+              firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did ) nowait
       {
         // Match ltimes_factorized's native CUDA block and thread coordinates.
         RAJA::Index_type im = ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
@@ -126,6 +130,7 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("LTIMES_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == Base_OpenMPTarget_ParallelFor ) {
@@ -133,12 +138,13 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
     const size_t grid_size =
         RAJA_DIVIDE_CEILING_INT(static_cast<size_t>(*num_z) * (*num_g) * (*num_m), threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("LTIMES_1");
-      #pragma omp target firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did )
+      #pragma omp target firstprivate(psi, ell, phi, num_z, num_g, num_m, num_d) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) \
               thread_limit(threads_per_team) schedule(static, 1) collapse(3)
       for (RAJA::Index_type iz = 0; iz < *num_z; ++iz ) {
@@ -156,6 +162,7 @@ void LTIMES::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("LTIMES_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
   } else if ( vid == RAJA_OpenMPTarget ) {

@@ -14,6 +14,7 @@
 #if defined(RAJA_ENABLE_TARGET_OPENMP)
 
 #include "common/OpenMPTargetDataUtils.hpp"
+#include "common/OpenMPTargetStream.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -64,6 +65,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
     FIR_DATA_SETUP_OMP_TARGET;
     */
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -87,7 +89,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
       #pragma omp target teams num_teams(dims(3): grid_size, 1, 1) \
               thread_limit(dims(3): threads_per_team, 1, 1) \
-              is_device_ptr(in, out) device( did )
+              is_device_ptr(in, out) device( did ) nowait
       #pragma omp parallel
       {
         const Real_type* coeff = fir_omptarget::coeff_array;
@@ -100,6 +102,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("FIR_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     // Previous teardown: FIR_DATA_TEARDOWN_OMP_TARGET;
@@ -112,6 +115,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
     FIR_DATA_SETUP_OMP_TARGET;
     */
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
@@ -134,7 +138,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
       const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
       #pragma omp target teams ompx_bare num_teams(grid_size) \
               thread_limit(threads_per_team) \
-              is_device_ptr(in, out) device( did )
+              is_device_ptr(in, out) device( did ) nowait
       {
         const Real_type* coeff = fir_omptarget::coeff_array;
         const Index_type i = ibegin + ompx_block_id_x() * ompx_block_dim_x() + ompx_thread_id_x();
@@ -145,6 +149,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("FIR_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     // Previous teardown: FIR_DATA_TEARDOWN_OMP_TARGET;
@@ -157,12 +162,13 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
 
     const size_t grid_size = RAJA_DIVIDE_CEILING_INT(iend - ibegin, threads_per_team);
 
+    OpenMPTargetStream target_stream(did);
     startTimer();
     // Loop counter increment uses macro to quiet C++20 compiler warning
     for (RepIndex_type irep = 0; irep < run_reps; RP_REPCOUNTINC(irep)) {
 
       RP_CALI_SUBKERNEL_BEGIN("FIR_1");
-      #pragma omp target is_device_ptr(in, out, coeff) device( did )
+      #pragma omp target is_device_ptr(in, out, coeff) device( did ) nowait
       #pragma omp teams distribute parallel for num_teams(grid_size) thread_limit(threads_per_team) schedule(static, 1)
       for (Index_type i = ibegin; i < iend; ++i ) {
          FIR_BODY;
@@ -170,6 +176,7 @@ void FIR::runOpenMPTargetVariant(VariantID vid)
       RP_CALI_SUBKERNEL_END("FIR_1");
 
     }
+    target_stream.sync();
     stopTimer();
 
     FIR_DATA_TEARDOWN_OMP_TARGET;
