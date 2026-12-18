@@ -161,6 +161,17 @@ endif()
 # exclude RAJA make targets from top-level build...
 add_subdirectory(tpl/RAJA)
 
+if(RAJA_ENABLE_TARGET_OPENMP)
+  if(NOT EXISTS "$ENV{LLVM_HOME}/include/ompx_stream.h")
+    message(FATAL_ERROR
+      "Missing $ENV{LLVM_HOME}/include/ompx_stream.h. "
+      "LLVM_HOME must point to the rebuilt LLVM installation")
+  endif()
+  include_directories("$ENV{LLVM_HOME}/include")
+  target_include_directories(camp PUBLIC
+    "$<BUILD_INTERFACE:$ENV{LLVM_HOME}/include>")
+endif()
+
 get_property(RAJA_INCLUDE_DIRS DIRECTORY tpl/RAJA PROPERTY INCLUDE_DIRECTORIES)
 include_directories(${RAJA_INCLUDE_DIRS})
 
